@@ -64,6 +64,7 @@ function showMenu() {
       <button class="btn sm full" id="mCtl" ${tip('Manual da arena', 'Todos os controles e regras da captura.', icon('gear'))}>${ic('gear', '#b9bed6', 0, 's')} Controles & regras</button>
     </div>
     <div class="foot"><button class="btn sm" id="mSet" ${tip('Áudio', 'Volume da trilha e dos efeitos.')}>${ic('note', '#ff3df0', 0, 's')} Áudio</button><button class="btn sm" id="mFs" ${tip('Tela cheia', 'Atalho: T')}>${ic('full', '#38f2ff', 0, 's')} Tela cheia</button></div>
+    <a class="pfl" href="https://playfreito.vercel.app/" target="_blank" rel="noopener" ${tip('PlayFreito', 'Abre o catálogo de jogos do Sistema Freito numa nova aba.', icon('play', '#ff3df0'))}><i class="pfl-led"></i>Encontre mais jogos no <strong>PlayFreito</strong><span class="pfl-ar">▸▸</span></a>
     <div class="ver">FLAGS // SISTEMA FREITO · ARENA-7</div></div>`;
   dress($('#mbox'), 3); bind();
   $('#mSolo').onclick = () => { A.role = 'solo'; A.me = 0; A.nextId = 1; A.L = newLobby(''); A.L.slots.push({ id: 0, ci: 0, team: 0, bot: null }); addBot(1, 'normal'); addBot(1, 'normal'); addBot(0, 'normal'); showLobby(); };

@@ -6,7 +6,7 @@ import { play } from './audio.js';
 export class Editor {
   constructor(rend, team, getMap, send, onSel) {
     this.r = rend; this.team = team; this.getMap = getMap; this.send = send; this.onSel = onSel;
-    this.tool = null; this.drag = null; this.sel = null; this.paint = null; this.move = null; this.size = null; this.mouse = { x: 0, y: 0, in: false };
+    this.tool = null; this.drag = null; this.place = null; this.sel = null; this.paint = null; this.move = null; this.size = null; this.mouse = { x: 0, y: 0, in: false };
   }
   get map() { return this.getMap(); }
   world(e) { const [x, y] = this.r.toWorld(e.clientX, e.clientY); return { x, y }; }
@@ -25,12 +25,14 @@ export class Editor {
   }
   selObj() { return this.sel != null ? this.map.objs.find(o => o.id === this.sel) : null; }
   select(o) { this.sel = o ? o.id : null; this.onSel(o); }
-  setTool(t) { this.tool = t; if (t) this.select(null); }
+  setTool(t) { this.tool = t; this.place = null; if (t) this.select(null); }
   // arrastar item da paleta
-  startDrag(k) { if (k === 'wall') { this.setTool(this.tool === 'wall' ? null : 'wall'); play('ui'); return; } this.drag = k; this.tool = null; this.select(null); }
+  startDrag(k) { if (k === 'wall') { this.setTool(this.tool === 'wall' ? null : 'wall'); play('ui'); return; } this.drag = k; this.tool = null; this.place = null; this.select(null); }
+  arm(k) { this.drag = null; this.place = this.place === k ? null : k; }
   down(e) {
     const p = this.world(e); this.mouse = { ...p, in: true };
     const tx = (p.x / TILE) | 0, ty = (p.y / TILE) | 0;
+    if (this.place) { if (e.button === 0) { this.drag = this.place; this.dropAt(e); } else this.place = null; return; }
     if (e.button === 2) { const o = this.hit(p.x, p.y); if (o) { this.send({ o: 'del', id: o.id }); play('erase'); this.select(null); return; } this.paint = { a: [tx, ty], b: [tx, ty], on: 0 }; return; }
     if (e.button !== 0) return;
     if (this.tool === 'wall') { this.paint = { a: [tx, ty], b: [tx, ty], on: 1 }; return; }
@@ -77,7 +79,7 @@ export class Editor {
   }
   key(code) {
     const o = this.selObj();
-    if (code === 'Escape') { this.setTool(null); this.select(null); return true; }
+    if (code === 'Escape') { this.setTool(null); this.drag = null; this.select(null); return true; }
     if (!o) return false;
     if (code === 'KeyR') { this.rotate(o); return true; }
     if (code === 'KeyF') { this.mirror(o); return true; }
@@ -111,10 +113,10 @@ export class Editor {
       }
     } else if (this.tool === 'wall' && this.mouse.in) { const tx = (this.mouse.x / 16) | 0, ty = (this.mouse.y / 16) | 0; x.globalAlpha = .4 + Math.sin(t * 8) * .15; x.strokeStyle = canWall(m, T, tx, ty) ? nc : '#ff3b4e'; x.strokeRect(tx * 16 + .5, ty * 16 + .5, 15, 15); x.globalAlpha = 1; }
     // fantasma do item arrastado
-    if (this.drag && this.mouse.in) {
-      const e = ELEMENTS[this.drag], gx = Math.round(this.mouse.x / 4) * 4, gy = Math.round(this.mouse.y / 4) * 4, ok = this.ghostOk(this.drag, gx, gy);
+    if ((this.drag || this.place) && this.mouse.in) {
+      const k = this.drag || this.place, e = ELEMENTS[k], gx = Math.round(this.mouse.x / 4) * 4, gy = Math.round(this.mouse.y / 4) * 4, ok = this.ghostOk(k, gx, gy);
       x.globalAlpha = .45 + Math.sin(t * 10) * .1; x.fillStyle = ok ? nc : '#ff3b4e';
-      if (e.w) x.fillRect(gx - e.w / 2, gy - e.h / 2, e.w, e.h); else { x.beginPath(); x.arc(gx, gy, e.r, 0, 7); x.fill(); if (this.drag === 'portal') { x.beginPath(); x.arc(gx + 40, gy, e.r, 0, 7); x.fill(); } }
+      if (e.w) x.fillRect(gx - e.w / 2, gy - e.h / 2, e.w, e.h); else { x.beginPath(); x.arc(gx, gy, e.r, 0, 7); x.fill(); if (k === 'portal') { x.beginPath(); x.arc(gx + 40, gy, e.r, 0, 7); x.fill(); } }
       x.globalAlpha = 1;
     }
     // seleção
@@ -123,6 +125,6 @@ export class Editor {
       for (const h of this.handles(o)) { x.fillStyle = '#05050a'; x.fillRect(h.x - 3, h.y - 3, 7, 7); x.fillStyle = nc; x.fillRect(h.x - 2, h.y - 2, 5, 5); }
       if (o.k === 'portal') { const b2 = m.objs.find(q => q.id === o.link); if (b2) { x.strokeStyle = '#fff8'; x.strokeRect(b2.x - 10.5, b2.y - 10.5, 21, 21); } } }
     // passa o mouse sobre um objeto
-    if (!this.drag && !this.tool && this.mouse.in && !this.move) { const h = this.hit(this.mouse.x, this.mouse.y); if (h && h.id !== this.sel) { const b = objBox(h); x.strokeStyle = nc + '99'; x.strokeRect(b[0] - 1.5, b[1] - 7.5, b[2] - b[0] + 3, b[3] - b[1] + 9); } }
+    if (!this.drag && !this.place && !this.tool && this.mouse.in && !this.move) { const h = this.hit(this.mouse.x, this.mouse.y); if (h && h.id !== this.sel) { const b = objBox(h); x.strokeStyle = nc + '99'; x.strokeRect(b[0] - 1.5, b[1] - 7.5, b[2] - b[0] + 3, b[3] - b[1] + 9); } }
   }
 }

@@ -151,3 +151,4 @@ tbody tr:nth-child(odd){background:rgba(255,255,255,.03)}
 .readyl{display:flex;gap:6px;align-items:center}
 .readyl span{width:14px;height:14px;box-shadow:0 0 0 2px #05050a}
 @media (max-width:900px){.lob{grid-template-columns:1fr}.team{min-height:0}.menu-btns{grid-template-columns:1fr}}
+.mclose{position:absolute;top:10px;right:12px;z-index:2;font-size:12px}.mclose:hover{color:#fff;text-shadow:0 0 8px var(--r)}

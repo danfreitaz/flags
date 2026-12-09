@@ -51,7 +51,7 @@ function showMenu() {
   $('#mHost').onclick = hostFlow; $('#mJoin').onclick = () => showJoin(); $('#mRooms').onclick = showRooms;
   $('#mCtl').onclick = showControls; $('#mSet').onclick = showSettings; $('#mFs').onclick = fullscreen;
 }
-function modal(html, cls = '') { const d = document.createElement('div'); d.className = 'modal'; d.innerHTML = `<div class="frame bolts panel ${cls}">${html}</div>`; ui.appendChild(d); bind(d); d.addEventListener('mousedown', e => { if (e.target === d) d.remove(); }); return d; }
+function modal(html, cls = '') { const d = document.createElement('div'); d.className = 'modal'; d.innerHTML = `<div class="frame bolts panel ${cls}"><button class="x mclose" title="Fechar (Esc)">✕</button>${html}</div>`; ui.appendChild(d); bind(d); d.querySelector('.mclose').onclick = () => { d.remove(); if (!$('#pauseM')) A.paused = false; }; d.addEventListener('mousedown', e => { if (e.target === d) d.remove(); }); return d; }
 function showControls() {
   modal(`<h2>CONTROLES</h2><br><div class="ctl">
   <b>W A S D</b><span>mover a bolinha</span>
@@ -221,7 +221,7 @@ function enterBuild() {
   ui.innerHTML = `<div id="pal" class="frame ${T ? 'm' : 'c'}"><h2>CONSTRUÇÃO</h2><div class="lbl">base dos ${TEAM[T].name}</div>
     <div class="budget"><div id="bud"></div><span id="budT"></span></div>
     <div class="items">${PALETTE.map(k => `<div class="item" data-k="${k}"><canvas width="64" height="64"></canvas><b>${ELEMENTS[k].n}</b><i>${ELEMENTS[k].cost}${k === 'wall' ? '/bloco' : ''} ¢</i></div>`).join('')}</div>
-    <div class="keys"><b>ARRASTE</b>itens para o mapa<br><b>CLIQUE</b>seleciona · arraste move<br><b>ALÇAS</b>esticam · <b>SCROLL</b> tamanho<br><b>R</b>gira <b>F</b>espelha <b>DEL</b>apaga<br><b>BOTÃO DIR.</b>apaga paredes/itens</div></div>
+    <div class="keys"><b>ARRASTE</b>ou <b>CLIQUE</b> no item e depois no mapa<br><b>CLIQUE</b>seleciona · arraste move<br><b>ALÇAS</b>esticam · <b>SCROLL</b> tamanho<br><b>R</b>gira <b>F</b>espelha <b>DEL</b>apaga<br><b>BOTÃO DIR.</b>apaga paredes/itens</div></div>
    <div id="btop"><div class="row"><div class="frame timer" id="ptime">--:--</div><div class="frame" style="padding:10px 14px"><div class="lbl" style="margin-bottom:6px">prontos</div><div class="readyl" id="rdy"></div></div></div>
     <div class="row"><button class="btn sm" id="bAuto">⚙ gerar base</button><button class="btn sm" id="bClr">✕ limpar</button><button class="btn ok" id="bRdy">✔ PRONTO</button></div></div>
    <div id="seltb" class="frame"><button data-a="rot" title="Girar (R)">⟳</button><button data-a="mir" title="Espelhar (F)">⇋</button><button data-a="min" title="Diminuir (−)">−</button><button data-a="plus" title="Aumentar (+)">+</button><button data-a="del" title="Apagar (Del)" style="color:var(--r)">✕</button></div>`;
@@ -247,7 +247,7 @@ function buildUI(rt) {
   $('#ptime').textContent = A.L.cfg.prep ? fmtTime(A.prep) : '∞'; $('#ptime').style.color = A.L.cfg.prep && A.prep < 10 ? 'var(--r)' : '';
   $('#rdy').innerHTML = A.L.slots.filter(s => !s.bot).map(s => `<span title="${COLORS[s.ci].n}" style="background:${A.ready[s.id] ? COLORS[s.ci].c : '#1a1b28'}"></span>`).join('');
   $('#bRdy').textContent = A.ready[A.me] ? '✔ PRONTO!' : '✔ PRONTO'; $('#bRdy').classList.toggle('pri', !!A.ready[A.me]);
-  ui.querySelectorAll('.item').forEach(it => { const k = it.dataset.k; it.classList.toggle('poor', ELEMENTS[k].cost > BUDGET - sp); it.classList.toggle('on', A.editor.tool === k || A.editor.drag === k);
+  ui.querySelectorAll('.item').forEach(it => { const k = it.dataset.k; it.classList.toggle('poor', ELEMENTS[k].cost > BUDGET - sp); it.classList.toggle('on', A.editor.tool === k || A.editor.drag === k || A.editor.place === k);
     if (rt - (it._t || 0) > .08) { it._t = rt; drawIcon(it.querySelector('canvas'), k, T, rt, rend); } });
   const o = A.editor.selObj(), tb = $('#seltb');
   if (o && tb) { const [sx, sy] = rend.toScreen(o.x, (o.h ? o.y - o.h / 2 : o.y - (o.r || 5)) - 10); tb.style.display = 'flex'; tb.style.left = sx + 'px'; tb.style.top = sy + 'px'; }
@@ -375,7 +375,7 @@ function showEnd(w) {
   const d = modal(`<div id="endS"><div class="win" style="color:${w < 0 ? '#ffd23f' : TEAM[w].neon};text-shadow:0 0 24px ${w < 0 ? '#ffd23f' : TEAM[w].neon},4px 4px 0 #05050a">${win}</div>
    <div style="text-align:center" class="lbl">${w < 0 ? 'ninguém levou essa' : mine ? 'vitória do seu time!' : 'derrota… revanche?'} · ${v ? v.caps[0] + ' × ' + v.caps[1] : ''}</div><br><div id="endB"></div><br>
    <div class="row spread">${A.role !== 'client' ? '<button class="btn pri" id="again">↻ jogar de novo</button>' : '<span class="lbl">aguardando o anfitrião…</span>'}<button class="btn" id="menuB">◂ menu</button></div></div>`);
-  d.onmousedown = null;
+  d.onmousedown = null; d.querySelector('.mclose').remove();
   const bb = $('#board'); scoreboard(true, v); if (bb) { d.querySelector('#endB').innerHTML = bb.querySelector('table').outerHTML; bb.style.display = 'none'; hydrate(d); d.querySelectorAll('canvas').forEach(c => c.style.cssText = 'position:static;width:28px;height:28px'); }
   if ($('#again')) $('#again').onclick = () => { A.S = null; A.L.phase = 'lobby'; if (A.role === 'host') { A.net.all({ t: 'lobby', L: A.L }); beat(); } showLobby(); };
   $('#menuB').onclick = showMenu;
@@ -384,9 +384,9 @@ function pauseMenu() {
   if (A.screen !== 'play' || $('#pauseM')) return;
   if (A.role === 'solo') A.paused = true;
   const d = modal(`<div id="pauseM" class="col" style="align-items:center"><h2>PAUSA</h2><br><button class="btn pri" id="cont">▶ continuar</button><button class="btn" id="aud">♪ áudio</button><button class="btn" id="ctl">controles</button><button class="btn mag" id="quit">◂ sair da partida</button></div>`);
-  const close = () => { d.remove(); A.paused = false; };
+  const close = () => { ui.querySelectorAll('.modal').forEach(m => m.remove()); A.paused = false; };
   d.querySelector('#cont').onclick = close; d.querySelector('#aud').onclick = showSettings; d.querySelector('#ctl').onclick = showControls; d.querySelector('#quit').onclick = showMenu;
-  d.addEventListener('mousedown', e => { if (e.target === d) close(); });
+  d.addEventListener('mousedown', e => { if (e.target === d) close(); }); d.querySelector('.mclose').onclick = close;
 }
 
 // ---------- ENTRADA ----------
@@ -401,7 +401,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyT') fullscreen();
   if (A.screen === 'build' && A.editor && A.editor.key(e.code)) return;
   if (A.screen !== 'play') { if (e.code === 'Escape') { const m = ui.querySelector('.modal'); if (m) m.remove(); } return; }
-  if (e.code === 'Escape' || e.code === 'KeyP') { const m = $('#pauseM'); if (m) { m.closest('.modal').remove(); A.paused = false; } else pauseMenu(); }
+  if (e.code === 'Escape' || e.code === 'KeyP') { const ms = [...ui.querySelectorAll('.modal')], top = ms[ms.length - 1]; if (top && !top.querySelector('#pauseM') && !top.querySelector('#endS')) { top.remove(); return; } const m = $('#pauseM'); if (m) { m.closest('.modal').remove(); A.paused = false; } else pauseMenu(); }
   if (A.paused) return;
   if (e.code === 'Space') I.dn++;
   if (e.code === 'KeyQ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') I.qn++;
@@ -424,7 +424,7 @@ cv.addEventListener('mousedown', e => {
 });
 addEventListener('mouseup', e => {
   if (e.button === 0) mouse.l = 0;
-  if (A.screen === 'build' && A.editor) { if (A.editor.drag) { if (e.clientX > 250) A.editor.dropAt(e); else A.editor.drag = null; } else A.editor.up(e); }
+  if (A.screen === 'build' && A.editor) { if (A.editor.drag) { if (e.clientX > 250) A.editor.dropAt(e); else A.editor.arm(A.editor.drag); } else A.editor.up(e); }
   if (e.button === 1 && wheelAt) { if (wheelAt.i >= 0) sendChat(wheelAt.i); wheelAt = null; const w = $('#wheel'); if (w) w.style.display = 'none'; }
 });
 cv.addEventListener('wheel', e => { if (A.screen === 'build' && A.editor && A.editor.wheel(e)) e.preventDefault(); }, { passive: false });

@@ -216,7 +216,7 @@ export function dress(el, n = 2) {
   const tags = ['⚠ 220V', 'NÃO TOCAR', 'SETOR 7', 'CTRL-04', 'ALTA TENSÃO', 'MOD. FX', 'v2.077', 'PROP. ARENA'];
   for (let i = 0; i < n; i++) {
     const d = document.createElement('i'), k = Math.random();
-    if (k < .55) { d.className = 'dec cab cab' + (1 + (Math.random() * 3 | 0)); d.style.left = (10 + Math.random() * 60) + '%'; if (Math.random() < .5) { d.style.top = '-44px'; d.style.transform = 'scaleY(-1)'; } else d.style.bottom = '-30px'; }
+    if (k < .55) { d.className = 'dec cab cab' + (1 + (Math.random() * 3 | 0)); d.style.left = (10 + Math.random() * 60) + '%'; if (Math.random() < .5 && el.getBoundingClientRect().top > 60) { d.style.top = '-44px'; d.style.transform = 'scaleY(-1)'; } else d.style.bottom = '-30px'; }
     else { d.className = 'dec tagx'; d.textContent = tags[Math.random() * tags.length | 0]; d.style.right = (6 + Math.random() * 40) + '%'; d.style.bottom = '-9px'; d.style.transform = `rotate(${(Math.random() - .5) * 6}deg)`; }
     el.appendChild(d);
   }

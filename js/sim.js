@@ -193,7 +193,7 @@ export function navGrid(m, team, opt = {}) {
   return { c, portals };
 }
 const ti = (x, y) => clamp((y / TILE) | 0, 0, MH - 1) * MW + clamp((x / TILE) | 0, 0, MW - 1);
-export function astar(nav, sx, sy, gx, gy) {
+export function astar(nav, sx, sy, gx, gy, noPortal) {
   const { c } = nav, N = MW * MH, s = ti(sx, sy), g = ti(gx, gy);
   const gs = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
   const heap = [], hf = []; // binary heap of indices with f
@@ -203,27 +203,35 @@ export function astar(nav, sx, sy, gx, gy) {
   const hh = i => { const dx = Math.abs(i % MW - gxT), dy = Math.abs(((i / MW) | 0) - gyT); return Math.max(dx, dy) + 0.41 * Math.min(dx, dy); };
   gs[s] = 0; push(s, hh(s));
   const pmap = new Map(); for (const [a, b] of nav.portals) { pmap.set(a, b); pmap.set(b, a); }
+  const avoid = noPortal ? new Set(pmap.keys()) : null; if (avoid) { avoid.delete(s); avoid.delete(g); }
   let it = 0;
   while (heap.length && it++ < 9000) {
     const i = pop(); if (i === g) break; if (closed[i]) continue; closed[i] = 1;
     const x = i % MW, y = (i / MW) | 0;
     for (const [dx, dy, w] of NB) {
       const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
-      const j = ny * MW + nx; if (c[j] === Infinity) continue;
+      const j = ny * MW + nx; if (c[j] === Infinity || (avoid && avoid.has(j))) continue;
       if (dx && dy && (c[y * MW + nx] === Infinity || c[ny * MW + x] === Infinity)) continue;
       const ng = gs[i] + w * c[j]; if (ng < gs[j]) { gs[j] = ng; from[j] = i; push(j, ng + hh(j)); }
     }
-    const pj = pmap.get(i); if (pj != null && gs[i] + 2 < gs[pj]) { gs[pj] = gs[i] + 2; from[pj] = i; push(pj, gs[pj] + hh(pj)); }
+    const pj = avoid ? null : pmap.get(i); if (pj != null && gs[i] + 2 < gs[pj]) { gs[pj] = gs[i] + 2; from[pj] = i; push(pj, gs[pj] + hh(pj)); }
   }
   if (from[g] < 0 && g !== s) return null;
   const path = []; for (let i = g; i >= 0 && i !== s; i = from[i]) path.push(i); path.reverse();
   return path;
 }
+// valida a base do time t: 0 ok · 1 inimigo não alcança/não sai com a bandeira · 2 seu time não sai da base
+export function baseOk(m, t) {
+  const c = { x: W / 2, y: H / 2 }, z = ZONE[t];
+  if (!astar(navGrid(m, 1 - t), c.x, c.y, z.x, z.y, 1)) return 1;
+  if (!astar(navGrid(m, t), z.x, z.y, c.x, c.y)) return 2;
+  return 0;
+}
 // abre brechas: garante que `forTeam` alcance a bandeira do time `t` partindo do centro
 export function carve(m, t, forTeam) {
   const from = forTeam === t ? ZONE[t] : { x: W / 2, y: H / 2 }, to = forTeam === t ? { x: W / 2, y: H / 2 } : ZONE[t];
-  if (astar(navGrid(m, forTeam), from.x, from.y, to.x, to.y)) return 0;
-  const path = astar(navGrid(m, forTeam, { soft: 1 }), from.x, from.y, to.x, to.y) || [];
+  if (astar(navGrid(m, forTeam), from.x, from.y, to.x, to.y, 1)) return 0;
+  const path = astar(navGrid(m, forTeam, { soft: 1 }), from.x, from.y, to.x, to.y, 1) || [];
   let n = 0;
   for (const i of path) {
     const x = (i % MW) * TILE + 8, y = ((i / MW) | 0) * TILE + 8;
@@ -303,7 +311,7 @@ const inRect = (x, y, b, s = 0) => x > b[0] + s && x < b[2] - s && y > b[1] + s 
 function dropFlag(S, p, why) {
   if (p.carry < 0) return; const f = S.flags[p.carry];
   f.st = 'dropped'; f.x = p.x; f.y = p.y; f.vx = p.vx * .3 + p.kx * .3; f.vy = p.vy * .3 + p.ky * .3; f.c = -1; f.lock = .5; f.lockId = p.id; p.carry = -1;
-  ev(S, { e: 'sfx', s: 'drop', x: f.x, y: f.y }); ev(S, { e: 'msg', m: `levou ${why} e soltou a bandeira dos ${f.t ? 'PRETOS' : 'BRANCOS'}!`, t: p.team, ci: p.ci });
+  ev(S, { e: 'sfx', s: 'drop', x: f.x, y: f.y }); ev(S, { e: 'msg', m: why ? `levou ${why} e soltou a bandeira dos ${f.t ? 'PRETOS' : 'BRANCOS'}!` : `a bandeira dos ${f.t ? 'PRETOS' : 'BRANCOS'} não passa pelo portal!`, t: p.team, ci: p.ci });
 }
 function returnFlag(S, f, p) {
   f.st = 'home'; f.x = ZONE[f.t].x; f.y = ZONE[f.t].y; f.c = -1; f.vx = f.vy = 0;
@@ -416,6 +424,7 @@ function updatePlayer(S, p, dt) {
       ev(S, { e: 'sfx', s: 'fall', x: p.x, y: p.y }); return;
     } else if (o.k === 'portal' && p.pcd <= 0 && dist2(p.x, p.y, o.x, o.y) < 9 * 9) {
       const b = S.map.objs.find(q => q.id === o.link); if (!b) continue;
+      if (p.carry >= 0) { const f = S.flags[p.carry], vl0 = Math.hypot(p.vx, p.vy) || 1; dropFlag(S, p, null); f.x = o.x - p.vx / vl0 * 16; f.y = o.y - p.vy / vl0 * 16; f.vx = f.vy = 0; f.lock = 1.2; }
       ev(S, { e: 'fx', f: 'warp', x: p.x, y: p.y, c: '#b46bff' });
       const vl = Math.hypot(p.vx, p.vy) || 1; p.x = b.x + p.vx / vl * 12; p.y = b.y + p.vy / vl * 12; p.pcd = 1; b.pcd = o.pcd = S.time;
       ev(S, { e: 'sfx', s: 'portal', x: p.x, y: p.y }); ev(S, { e: 'fx', f: 'warp', x: p.x, y: p.y, c: '#b46bff' }); break;
@@ -511,7 +520,7 @@ function think(S, p, dt) {
     const gx = g.x, gy = g.y;
     if (!B.goal || Math.hypot(gx - B.goal.x, gy - B.goal.y) > 24 || !B.path || B.repath) {
       B.goal = { x: gx, y: gy }; B.repath = 0;
-      const path = astar(S.navs[p.team], p.x, p.y, gx, gy);
+      const path = astar(S.navs[p.team], p.x, p.y, gx, gy, p.carry >= 0);
       B.path = path ? path.map(i => ({ x: (i % MW) * TILE + 8, y: ((i / MW) | 0) * TILE + 8, i })) : null; B.pi = 0;
       if (B.path && B.path.length) B.path[B.path.length - 1] = { x: gx, y: gy };
     }

@@ -177,6 +177,24 @@ function norm(v) { const l = Math.hypot(...v); return v.map(a => a / l); }
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 // ---------- BANDEIRA ----------
+// bandeira grande e tremulando presa à bolinha que a carrega
+export function carryFlag(x, p, px, py, t) {
+  const vx = p.vx || 0, vy = p.vy || 0, spd = Math.min(1.4, Math.hypot(vx, vy) / 90);
+  const side = Math.abs(vx) > 8 ? -Math.sign(vx) : -Math.sign(Math.cos(p.ang)) || -1; // tecido voa para trás do movimento
+  const bx = Math.round(px - Math.cos(p.ang) * 5), by = Math.round(py - Math.sin(p.ang) * 3), ph = 26, top = by - ph, cw = 18, chh = 11, team = p.carry, em = TEAM[team].neon;
+  x.globalAlpha = .35 + .15 * Math.sin(t * 6); x.drawImage(glow(em, 48), bx + side * 9 - 20, top - 14, 40, 40); x.globalAlpha = 1;
+  x.fillStyle = '#05050a'; x.fillRect(bx - 1, top - 1, 3, ph + 2);
+  x.fillStyle = '#9aa0bd'; x.fillRect(bx, top, 1, ph); x.fillStyle = '#fff'; x.fillRect(bx, top - 2, 1, 2); x.fillStyle = em; x.fillRect(bx - 1, top - 3, 3, 1);
+  const cloth = team ? ['#0d0d14', '#1d1d2a', '#33334a'] : ['#b9bed2', '#e4e7f2', '#ffffff'];
+  for (let i = 0; i < cw; i++) {
+    const ph2 = t * (9 + spd * 6) - i * .55, amp = (i / cw) * (1.5 + spd * 2.6), w = Math.sin(ph2) * amp, cy = top + 1 + Math.round(w + (i / cw) * (2.5 - spd * 1.8));
+    const sh = Math.cos(ph2) > .35 ? 2 : Math.cos(ph2) < -.35 ? 0 : 1, cx = bx + side * (1 + i), hh = chh - Math.round(i / cw * 2) - (i === cw - 1 ? 2 : 0);
+    x.fillStyle = '#05050a'; x.fillRect(cx, cy - 1, 1, hh + 2);
+    x.fillStyle = cloth[sh]; x.fillRect(cx, cy, 1, hh);
+    if (i > 2 && i < cw - 3) { x.fillStyle = em; const m = cy + (hh >> 1); x.fillRect(cx, m - 1, 1, 2); if (i === 8 || i === 9) x.fillRect(cx, cy + 2, 1, hh - 4); }
+    if (sh === 2 && i % 3 === 0) { x.fillStyle = '#ffffff55'; x.fillRect(cx, cy, 1, 1); }
+  }
+}
 export function drawFlag(x, px, py, team, t, small = 0, alpha = 1) {
   px = Math.round(px); py = Math.round(py);
   const ph = small ? 12 : 18, cw = small ? 8 : 12, chh = small ? 6 : 8;
@@ -333,7 +351,7 @@ export class Renderer {
     // aura do time
     if (!p.fall) { x.globalAlpha = .18; x.drawImage(glow(COLORS[p.ci].c, 32), px - 12, py - 12, 24, 24); x.globalAlpha = 1; }
     // bandeira nas costas
-    if (p.carry >= 0) { const bx = px - Math.cos(p.ang) * 6, by = py - Math.sin(p.ang) * 6; drawFlag(x, bx, by + 2, p.carry, t * 1.5, 1); }
+    if (p.carry >= 0) carryFlag(x, p, px, py, t);
     // fitas da faixa (balançam)
     if (!p.fall) { const bx = px - Math.cos(p.ang) * 6, by = py - 2 - Math.sin(p.ang) * 6, sp = Math.hypot(p.vx || 0, p.vy || 0) / 118; x.fillStyle = COLORS[p.ci].c;
       for (const s of [-1, 1]) for (let k = 1; k <= 4; k++) { const w = Math.sin(t * 14 + k + s) * (1 + sp); x.fillRect(Math.round(bx - Math.cos(p.ang + s * .35) * k * (1.2 + sp * .5) - Math.sin(p.ang) * w * .5), Math.round(by - Math.sin(p.ang + s * .35) * k * (1.2 + sp * .5) + Math.cos(p.ang) * w * .5), 1, 1); } }
@@ -364,10 +382,10 @@ export class Renderer {
     x.fillStyle = '#101119'; x.fillRect(b[0], b[1], w, h); x.fillStyle = '#272a3a'; x.fillRect(b[0], b[1], w, 1); x.fillRect(b[0], b[3] - 1, w, 1); x.fillRect(b[0], b[1], 1, h); x.fillRect(b[2] - 1, b[1], 1, h);
     const horiz = d % 2 === 0, len = horiz ? w : h, cross = horiz ? h : w, sgn = d < 2 ? 1 : -1;
     x.save(); x.beginPath(); x.rect(b[0] + 1, b[1] + 1, w - 2, h - 2); x.clip();
-    for (let s = -12; s < len + 12; s += 10) { const off = ((t * 50) % 10) * sgn; const p = s + off;
+    for (let s = -12; s < len + 12; s += 10) { const p = s + (t * 50) % 10;
       x.fillStyle = nc; x.globalAlpha = .35 + .5 * Math.max(0, Math.sin(p / len * Math.PI));
-      for (let c = 2; c < cross - 2; c++) { const tip = Math.abs(c - cross / 2) ; const q = p - sgn * tip * .9 + (sgn < 0 ? len - 2 * p : 0) * 0;
-        const qq = sgn > 0 ? q : len - q; if (horiz) x.fillRect(b[0] + Math.round(qq), b[1] + c, 2, 1); else x.fillRect(b[0] + c, b[1] + Math.round(qq), 1, 2); } }
+      for (let c = 2; c < cross - 2; c++) { const tip = Math.abs(c - cross / 2);
+        const qq = sgn > 0 ? p - tip * .9 : len - p + tip * .9; if (horiz) x.fillRect(b[0] + Math.round(qq), b[1] + c, 2, 1); else x.fillRect(b[0] + c, b[1] + Math.round(qq), 1, 2); } }
     x.restore(); x.globalAlpha = 1;
   }
   mine(x, o, t, me, mode) {

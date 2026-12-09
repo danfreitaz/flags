@@ -201,3 +201,7 @@ tbody tr:nth-child(odd){background:rgba(255,255,255,.03)}
 .readyl{display:flex;gap:6px;align-items:center}
 .readyl span{width:14px;height:14px;box-shadow:0 0 0 2px #05050a}
 @media (max-width:1000px){.lob{grid-template-columns:1fr}.team{min-height:0}.menu-btns{grid-template-columns:1fr}#ui{overflow:auto}}
+#bwarn{position:absolute;left:50%;top:92px;transform:translateX(calc(-50% + 125px));display:none;align-items:center;gap:12px;max-width:560px;padding:4px 10px;animation:warnp 1s steps(2) infinite}
+#bwarn b{display:block;font-family:var(--px);font-size:11px;color:var(--r);text-shadow:0 0 10px var(--r);margin-bottom:4px}
+#bwarn span{font-size:18px;line-height:1.1;color:#ffd6da}
+@keyframes warnp{50%{filter:brightness(1.35) drop-shadow(0 0 8px #ff3b4e)}}

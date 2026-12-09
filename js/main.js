@@ -1,6 +1,6 @@
 // ===== FLAGS — orquestração: telas, lobby, construção, partida, rede =====
 import { W, H, R, ZONE, TEAM, COLORS, DIFFS, CHATS, ELEMENTS, PALETTE, BUDGET, fmtTime, clamp, rng } from './config.js';
-import { newMap, packMap, unpackMap, applyEdit, autoBuild, carve, spent, newPlayer, newMatch, step, say, snap } from './sim.js';
+import { baseOk, newMap, packMap, unpackMap, applyEdit, autoBuild, carve, spent, newPlayer, newMatch, step, say, snap } from './sim.js';
 import { Renderer, ballSprite, drawMinimap, drawIcon, glow } from './art.js';
 import { Editor } from './editor.js';
 import { initAudio, play, music, intensity, ambience, listener, setVol, getVol } from './audio.js';
@@ -244,7 +244,7 @@ function sendOp(op) { if (A.role === 'client') A.net.send({ t: 'edit', op }); el
 function checkReady() {
   if (A.screen !== 'build' || A.role === 'client') return;
   const hum = A.L.slots.filter(s => !s.bot);
-  if (hum.length && hum.every(s => A.ready[s.id])) startPlay();
+  if (hum.length && hum.every(s => A.ready[s.id])) { const bad = [0, 1].filter(t => baseOk(A.map, t)); if (!bad.length) startPlay(); else if (!checkReady.w || performance.now() - checkReady.w > 4000) { checkReady.w = performance.now(); toast(`Base dos ${bad.map(t => TEAM[t].name).join(' e ')} inválida — precisa reajustar!`); } }
 }
 function enterBuild() {
   const me = A.L.slots.find(s => s.id === A.me); A.myTeam = me ? me.team : 0;
@@ -258,6 +258,7 @@ function enterBuild() {
     <div class="keys"><b>ARRASTE</b>ou <b>CLIQUE</b> no item e depois no mapa<br><b>CLIQUE</b>seleciona · arraste move<br><b>ALÇAS</b>esticam · <b>SCROLL</b> tamanho<br><b>R</b>gira <b>F</b>espelha <b>D</b>duplica <b>DEL</b>apaga<br><b>BOTÃO DIR.</b>apaga paredes/itens</div></div>
    <div id="btop"><div class="row"><div class="frame s timer" ${tip('Preparação', 'Tempo restante para montar. Termina antes se todos estiverem PRONTOS.', icon('clock'))}>${ic('clock', '#38f2ff')}<span id="ptime">--:--</span></div><div class="frame s" style="padding:4px 8px" ${tip('Prontos', 'Jogadores humanos que já confirmaram. Bots estão sempre prontos.')}><div class="lbl" style="margin-bottom:6px">${ic('check', '#3fe07a', 0, 's')} prontos</div><div class="readyl" id="rdy"></div></div></div>
     <div class="row"><button class="btn sm" id="bAuto" ${tip('Gerar base', 'Monta uma base automática com o orçamento todo. Substitui o que você fez.', icon('gear'))}>${ic('gear', '#38f2ff', 0, 's')} gerar base</button><button class="btn sm" id="bClr" ${tip('Limpar', 'Apaga tudo da sua metade e devolve os créditos.', icon('trash', '#ff3b4e'))}>${ic('trash', '#ff3b4e', 0, 's')} limpar</button><button class="btn ok" id="bRdy" ${tip('Pronto', 'Confirma que sua base está montada. Clique de novo para desfazer.')}>${ic('check', '#3fe07a', 0, 's')} <span>PRONTO</span></button></div></div>
+   <div id="bwarn" class="frame s"><img class="pi l" src="${icon('x', '#ff3b4e')}"><div><b>BASE INVÁLIDA</b><span id="bwarnT"></span></div></div>
    <div id="seltb" class="frame s"><button data-a="rot" ${tip('Girar', 'Atalho: R')}>${ic('rot', '#38f2ff')}</button><button data-a="mir" ${tip('Espelhar', 'Atalho: F')}>${ic('mirror', '#38f2ff')}</button><button data-a="dup" ${tip('Duplicar', 'Cria uma cópia ao lado (se couber e houver créditos). Atalho: D')}>${ic('dup', '#ffd23f')}</button><button data-a="min" ${tip('Diminuir', 'Atalho: − ou scroll')}>${ic('minus', '#b9bed6')}</button><button data-a="plus" ${tip('Aumentar', 'Atalho: + ou scroll')}>${ic('plus', '#b9bed6')}</button><button data-a="del" ${tip('Apagar', 'Devolve os créditos. Atalho: Del')}>${ic('trash', '#ff3b4e')}</button></div>`;
   dress($('#pal'), 2); A.holeT = 0;
   bind();
@@ -267,7 +268,7 @@ function enterBuild() {
   });
   $('#bAuto').onclick = () => sendOp({ o: 'auto', seed: Math.random() * 1e9 | 0 });
   $('#bClr').onclick = () => sendOp({ o: 'clear' });
-  $('#bRdy').onclick = () => { const v = !A.ready[A.me]; if (A.role === 'client') A.net.send({ t: 'ready', v }); A.ready[A.me] = v; play('ready'); checkReady(); };
+  $('#bRdy').onclick = () => { const v = !A.ready[A.me]; if (v && A.baseBad) { play('deny'); toast('Sua base está inválida: o inimigo precisa conseguir chegar e sair com a bandeira!'); return; } if (A.role === 'client') A.net.send({ t: 'ready', v }); A.ready[A.me] = v; play('ready'); checkReady(); };
   ui.querySelectorAll('#seltb button').forEach(b => b.onclick = () => { const o = A.editor.selObj(); if (!o) return; ({ rot: () => A.editor.rotate(o), mir: () => A.editor.mirror(o), dup: () => A.editor.dup(o), min: () => A.editor.scale(o, -1), plus: () => A.editor.scale(o, 1), del: () => { sendOp({ o: 'del', id: o.id }); A.editor.select(null); } })[b.dataset.a](); });
 }
 function onSel(o) { const tb = $('#seltb'); if (!tb) return; tb.style.display = o ? 'flex' : 'none'; }
@@ -280,6 +281,9 @@ function buildUI(rt) {
   $('#bRdy span').textContent = A.ready[A.me] ? 'PRONTO!' : 'PRONTO'; $('#bRdy').classList.toggle('pri', !!A.ready[A.me]);
   ui.querySelectorAll('.item').forEach(it => { const k = it.dataset.k; it.classList.toggle('poor', ELEMENTS[k].cost > BUDGET - sp); it.classList.toggle('on', A.editor.tool === k || A.editor.drag === k || A.editor.place === k);
     if (rt - (it._t || 0) > .08) { it._t = rt; drawIcon(it.querySelector('canvas'), k, T, rt, rend); } });
+  if (rt - (A.valT || 0) > .35 || A.valT > rt) { A.valT = rt; const bad = baseOk(A.map, T); A.baseBad = bad; const w = $('#bwarn');
+    if (w) { w.style.display = bad ? 'flex' : 'none'; if (bad) $('#bwarnT').textContent = bad === 1 ? 'O time inimigo não consegue alcançar sua bandeira e voltar a pé com ela (portais não levam a bandeira). Abra uma passagem!' : 'Seu próprio time ficou preso: abra uma saída da área da bandeira!'; }
+    if (bad && A.ready[A.me]) { A.ready[A.me] = false; if (A.role === 'client') A.net.send({ t: 'ready', v: false }); toast('Base ficou inválida — PRONTO cancelado.'); } }
   if (rt - A.holeT > 1) { A.holeT = rt; const [a, b] = rend.toScreen(0, 0), [c, d] = rend.toScreen(W, H), h = [Math.max(250, a), Math.max(0, b), Math.min(innerWidth, c) - Math.max(250, a), Math.min(innerHeight, d) - Math.max(0, b)].map(Math.round); if (String(h) !== String(decor.hole)) decor.set('build', h); }
   const o = A.editor.selObj(), tb = $('#seltb');
   if (o && tb) { const [sx, sy] = rend.toScreen(o.x, (o.h ? o.y - o.h / 2 : o.y - (o.r || 5)) - 10); tb.style.display = 'flex'; tb.style.left = sx + 'px'; tb.style.top = sy + 'px'; }

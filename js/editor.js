@@ -32,6 +32,7 @@ export class Editor {
   down(e) {
     const p = this.world(e); this.mouse = { ...p, in: true };
     const tx = (p.x / TILE) | 0, ty = (p.y / TILE) | 0;
+    if (this.place && e.button === 0 && this.hit(p.x, p.y)) this.place = null;
     if (this.place) { if (e.button === 0) { this.drag = this.place; this.dropAt(e); } else this.place = null; return; }
     if (e.button === 2) { const o = this.hit(p.x, p.y); if (o) { this.send({ o: 'del', id: o.id }); play('erase'); this.select(null); return; } this.paint = { a: [tx, ty], b: [tx, ty], on: 0 }; return; }
     if (e.button !== 0) return;
@@ -83,11 +84,14 @@ export class Editor {
     if (!o) return false;
     if (code === 'KeyR') { this.rotate(o); return true; }
     if (code === 'KeyF') { this.mirror(o); return true; }
+    if (code === 'KeyD') { this.dup(o); return true; }
     if (code === 'Delete' || code === 'Backspace') { this.send({ o: 'del', id: o.id }); play('erase'); this.select(null); return true; }
     if (code === 'Equal' || code === 'NumpadAdd') { this.scale(o, 1); return true; }
     if (code === 'Minus' || code === 'NumpadSubtract') { this.scale(o, -1); return true; }
     return false;
   }
+  dup(o) { const n0 = this.map.nid; this.send({ o: 'dup', id: o.id }); play('wall');
+    let k = 0; const f = () => { const m = this.map, c = m.objs.filter(q => q.t === this.team && q.id >= n0 && (q.k !== 'portal' || q.main)).pop(); if (c) this.select(c); else if (++k < 8) setTimeout(f, 60); else play('deny'); }; f(); }
   rotate(o) { const v = o.w ? { w: o.h, h: o.w } : {}; if (o.dir != null) v.dir = (o.dir + 1) % 4; this.send({ o: 'set', id: o.id, v }); play('wall'); }
   mirror(o) { const v = {}; if (o.dir != null) v.dir = (o.dir + 2) % 4; else if (o.k === 'portal') { const b = this.map.objs.find(q => q.id === o.link); if (b) { this.send({ o: 'set', id: b.id, v: { x: o.x, y: o.y } }); v.x = b.x; v.y = b.y; } } else if (o.w) { v.x = o.x; } this.send({ o: 'set', id: o.id, v }); play('wall'); }
   scale(o, s) { const e = ELEMENTS[o.k]; if (!e.min) return; const v = o.w ? { w: o.w + s * 8, h: o.h + (o.h > 8 ? s * 8 : 0) } : { r: o.r + s * 2 }; this.send({ o: 'set', id: o.id, v }); play('wall'); }

@@ -5,10 +5,12 @@ import { Renderer, ballSprite, drawMinimap, drawIcon, glow } from './art.js';
 import { Editor } from './editor.js';
 import { initAudio, play, music, intensity, ambience, listener, setVol, getVol } from './audio.js';
 import * as NET from './net.js';
+import { installUiArt, icon, ic, Decor, dress } from './uiart.js';
 
 const $ = s => document.querySelector(s), ui = $('#ui');
 const cv = $('#game'), over = $('#over'), ox = over.getContext('2d');
 const rend = new Renderer(cv);
+installUiArt(); const decor = new Decor($('#decor'));
 const PREPS = [30, 60, 90, 120, 150, 180, 0];
 const A = { role: null, screen: 'menu', me: 0, myTeam: 0, L: null, net: null, map: null, S: null, editor: null, prep: 0, ready: {}, demo: null, paused: false, snaps: [], bubbles: {}, acc: 0, evq: [], lastSnap: 0, mapOut: false, dirty: false, nextId: 1, beat: null };
 const keys = {}, mouse = { x: 0, y: 0, l: 0, wx: 0, wy: 0 }, I = { dn: 0, qn: 0, en: 0 };
@@ -28,52 +30,80 @@ function makeDemo() {
 const flagsView = S => S.flags.map(f => ({ t: f.t, st: f.st === 'home' ? 0 : f.st === 'carried' ? 1 : 2, x: f.x, y: f.y, c: f.c }));
 
 // ---------- TELAS ----------
-function setScreen(s) { A.screen = s; ui.innerHTML = ''; $('#tip').style.display = 'none'; rend.resize(s === 'build' ? 'build' : 'play'); resizeOver(); ambience(s === 'play'); }
+function setScreen(s) { A.screen = s; ui.innerHTML = ''; tipHide(); rend.resize(s === 'build' ? 'build' : 'play'); resizeOver(); ambience(s === 'play'); decor.set(s === 'play' ? 'play' : s === 'build' ? 'build' : 'menu'); }
+
 function hydrate(root = ui) { root.querySelectorAll('canvas[data-ball]').forEach(c => { const [t, ci] = c.dataset.ball.split(',').map(Number); c.width = c.height = 18; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(ballSprite(t, ci, .5), 0, 0); }); }
 const ballC = (t, ci) => `<canvas data-ball="${t},${ci}"></canvas>`;
-function bind(root = ui) { root.querySelectorAll('button').forEach(b => { b.addEventListener('mouseenter', () => play('hover')); b.addEventListener('click', () => play('ui')); }); }
+function bind(root = ui) { root.querySelectorAll('button,.chip,.item').forEach(b => { b.addEventListener('mouseenter', () => play('hover')); if (b.tagName === 'BUTTON') b.addEventListener('click', () => play('ui')); }); }
+// ----- tooltips (data-tip / data-th) -----
+const tipEl = $('#tip'); let tipFor = null;
+function tipHide() { tipEl.style.display = 'none'; tipFor = null; }
+function tipPos(e) { const w = tipEl.offsetWidth, h = tipEl.offsetHeight; let x = e.clientX + 18, y = e.clientY + 14; if (x + w > innerWidth - 8) x = e.clientX - w - 14; if (y + h > innerHeight - 8) y = innerHeight - h - 8; tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px'; }
+document.addEventListener('mouseover', e => { const t = e.target.closest && e.target.closest('[data-tip]'); if (!t) { if (tipFor) tipHide(); return; } if (t === tipFor) return; tipFor = t;
+  tipEl.innerHTML = (t.dataset.th ? `<b>${t.dataset.ti ? `<img class="pi s" src="${t.dataset.ti}">` : ''}${t.dataset.th}</b>` : '') + t.dataset.tip; tipEl.style.display = 'block'; tipPos(e); });
+document.addEventListener('mousemove', e => { if (tipFor) { if (!document.body.contains(tipFor)) return tipHide(); tipPos(e); } });
+const tip = (th, txt, ico) => `data-th="${esc(th)}" data-tip="${esc(txt)}"${ico ? ` data-ti="${ico}"` : ''}`;
+const DIFF_INFO = [
+  ['RUIM', 'Reage devagar, mira torto e solta o murro antes da hora. Esquece que existe dash. Ótimo para aprender.'],
+  ['NORMAL', 'Reação humana comum. Às vezes espera a carga cheia, desvia de vez em quando e usa o pulso no campo inimigo.'],
+  ['BOM', 'Lê o jogo: antecipa seu movimento, carrega o murro máximo com paciência, desvia e usa escudo na hora certa.'],
+  ['MESTRE', 'Reflexo afiado. Prevê trajetórias, quase sempre acerta o murro máximo, esquiva com dash e passa a bandeira pro aliado.'],
+];
 
 function showMenu() {
   leaveNet(); setScreen('menu'); music('menu'); if (!A.demo) A.demo = makeDemo();
   ui.innerHTML = `<div id="menu">
-    <div class="logo">FL<span>A</span>GS<small>CAPTURE A BANDEIRA</small></div>
+    <div class="signbox"><i class="bolt" style="left:8px;top:8px"></i><i class="bolt" style="right:8px;top:8px"></i><i class="bolt" style="left:8px;bottom:8px"></i><i class="bolt" style="right:8px;bottom:8px"></i>
+      <div class="logo">FL<span>A</span>GS<small>CAPTURE A BANDEIRA</small></div></div>
     <div class="sub">MONTE SUA BASE · INVADA A DELES · TRAGA A BANDEIRA PRA CASA</div>
-    <div class="frame bolts menu-btns">
-      <button class="btn pri" id="mSolo">▶ Jogar contra bots</button>
-      <button class="btn mag" id="mHost">⌂ Criar sala online</button>
-      <button class="btn" id="mJoin">⌨ Entrar com código</button>
-      <button class="btn" id="mRooms">☰ Salas públicas</button>
-      <button class="btn sm full" id="mCtl">Controles & regras</button>
+    <div class="frame menu-btns" id="mbox">
+      <button class="btn pri" id="mSolo" ${tip('Jogar contra bots', 'Partida local: monte times com bots de 4 níveis e pratique suas bases.', icon('play'))}>${ic('play', '#38f2ff')} Jogar contra bots</button>
+      <button class="btn mag" id="mHost" ${tip('Criar sala online', 'Você vira o anfitrião. Escolha um código de até 4 letras e passe pros amigos. Pública ou privada.', icon('tower', '#ff3df0'))}>${ic('tower', '#ff3df0')} Criar sala online</button>
+      <button class="btn" id="mJoin" ${tip('Entrar com código', 'Digite o código de 4 letras que o anfitrião te passou.', icon('key'))}>${ic('key', '#ffd23f')} Entrar com código</button>
+      <button class="btn" id="mRooms" ${tip('Salas públicas', 'Lista de salas abertas agora. Clique para entrar.', icon('list'))}>${ic('list', '#3fe07a')} Salas públicas</button>
+      <button class="btn sm full" id="mCtl" ${tip('Manual da arena', 'Todos os controles e regras da captura.', icon('gear'))}>${ic('gear', '#b9bed6', 0, 's')} Controles & regras</button>
     </div>
-    <div class="foot"><button class="btn sm" id="mSet">♪ Áudio</button><button class="btn sm" id="mFs">⛶ Tela cheia (T)</button></div></div>`;
-  bind();
+    <div class="foot"><button class="btn sm" id="mSet" ${tip('Áudio', 'Volume da trilha e dos efeitos.')}>${ic('note', '#ff3df0', 0, 's')} Áudio</button><button class="btn sm" id="mFs" ${tip('Tela cheia', 'Atalho: T')}>${ic('full', '#38f2ff', 0, 's')} Tela cheia</button></div>
+    <div class="ver">FLAGS // SISTEMA FREITO · ARENA-7</div></div>`;
+  dress($('#mbox'), 3); bind();
   $('#mSolo').onclick = () => { A.role = 'solo'; A.me = 0; A.nextId = 1; A.L = newLobby(''); A.L.slots.push({ id: 0, ci: 0, team: 0, bot: null }); addBot(1, 'normal'); addBot(1, 'normal'); addBot(0, 'normal'); showLobby(); };
   $('#mHost').onclick = hostFlow; $('#mJoin').onclick = () => showJoin(); $('#mRooms').onclick = showRooms;
   $('#mCtl').onclick = showControls; $('#mSet').onclick = showSettings; $('#mFs').onclick = fullscreen;
 }
-function modal(html, cls = '') { const d = document.createElement('div'); d.className = 'modal'; d.innerHTML = `<div class="frame bolts panel ${cls}"><button class="x mclose" title="Fechar (Esc)">✕</button>${html}</div>`; ui.appendChild(d); bind(d); d.querySelector('.mclose').onclick = () => { d.remove(); if (!$('#pauseM')) A.paused = false; }; d.addEventListener('mousedown', e => { if (e.target === d) d.remove(); }); return d; }
+
+function modal(html, cls = '', title = '', ico = '') {
+  const d = document.createElement('div'); d.className = 'modal';
+  d.innerHTML = `<div class="frame panel ${cls}"><button class="mclose" ${tip('Fechar', 'Atalho: Esc')}>${ic('x', '#ff3b4e', 0, 's')}</button>${title ? `<div class="ph"><span class="led"></span>${ico}<h2>${title}</h2><span class="led r"></span></div>` : ''}<div class="body">${html}</div></div>`;
+  ui.appendChild(d); bind(d); dress(d.querySelector('.panel'), 2);
+  d.querySelector('.mclose').onclick = () => { d.remove(); tipHide(); if (!$('#pauseM')) A.paused = false; };
+  d.addEventListener('mousedown', e => { if (e.target === d) { d.remove(); tipHide(); } }); return d;
+}
+
 function showControls() {
-  modal(`<h2>CONTROLES</h2><br><div class="ctl">
-  <b>W A S D</b><span>mover a bolinha</span>
-  <b>MOUSE ESQ.</b><span>segure para carregar o murro, solte para bater. <i style="color:var(--y)">Murro MÁXIMO</i> (carga cheia) atordoa e derruba a bandeira</span>
-  <b>MOUSE DIR. / ESPAÇO</b><span>dash — desvia e pula por cima de fossos</span>
-  <b>Q / SHIFT</b><span>escudo — bloqueia murros por um instante</span>
-  <b>E / ALT</b><span>pulso: revela minas e holo-paredes inimigas · com a bandeira: arremessa para um aliado</span>
-  <b>TAB</b><span>placar</span><b>MOUSE MEIO · 1 2 3 4</b><span>comunicação rápida (bots aliados obedecem)</span>
-  <b>T</b><span>tela cheia</span><b>ESC / P</b><span>pausa</span></div><br>
-  <h2>REGRAS</h2><br><div class="keys" style="font-size:19px;line-height:1.25">
+  const k = (keys, txt, ico) => `<b>${keys}</b><span class="row" style="gap:10px;flex-wrap:nowrap">${ico ? ic(ico, '#38f2ff', 0, 's') : ''}<span>${txt}</span></span>`;
+  modal(`<div class="ctl">
+  ${k('W A S D', 'mover a bolinha', 'ball')}
+  ${k('MOUSE ESQ.', 'segure para carregar o murro e solte para bater. <i style="color:var(--y)">Murro MÁXIMO</i> (carga cheia) atordoa e derruba a bandeira', 'bolt')}
+  ${k('MOUSE DIR. / ESPAÇO', 'dash — desvia e pula por cima de fossos', 'dash')}
+  ${k('Q / SHIFT', 'escudo — bloqueia murros por um instante', 'shield')}
+  ${k('E / ALT', 'pulso: revela minas e holo-paredes inimigas · com a bandeira: arremessa para um aliado', 'radar')}
+  ${k('TAB', 'placar', 'list')}${k('MEIO · 1 2 3 4', 'comunicação rápida (bots aliados obedecem)', 'tower')}
+  ${k('T', 'tela cheia', 'full')}${k('ESC / P', 'pausa', 'gear')}</div><div class="sep" style="margin:18px 0"></div>
+  <div class="keys" style="font-size:19px;line-height:1.3">
   ① <b>PREPARAÇÃO</b> cada time monta a própria metade do mapa com paredes, barreiras, portais, armadilhas… sem ver o lado inimigo.<br>
   ② <b>PARTIDA</b> o mapa se revela. Encoste na bandeira inimiga para pegá-la — você fica mais lento.<br>
   ③ <b>CAPTURA</b> só vale se a SUA bandeira estiver em casa. Leve a inimiga até sua área.<br>
   ④ Bandeira no chão: se um dono encostar, ela volta pra casa na hora. Cair num fosso também devolve.<br>
-  ⑤ Se alguém fechar a base por completo, a arena abre brechas automaticamente.</div>`);
+  ⑤ Se alguém fechar a base por completo, a arena abre brechas automaticamente.</div>`, '', 'MANUAL DA ARENA', ic('gear', '#ffd23f', 0, 's'));
 }
+
 function showSettings() {
-  const d = modal(`<h2>ÁUDIO</h2><br><div class="col"><span class="lbl">Música <span class="val" id="vm"></span></span><input type="range" id="sm" min="0" max="1" step=".05" value="${getVol('music')}">
-  <span class="lbl">Efeitos <span class="val" id="vs"></span></span><input type="range" id="ss" min="0" max="1" step=".05" value="${getVol('sfx')}"></div>`);
+  const d = modal(`<div class="col" style="min-width:380px"><span class="lbl">${ic('note', '#ff3df0', 0, 's')} Música <span class="val" id="vm"></span></span><input type="range" id="sm" min="0" max="1" step=".05" value="${getVol('music')}" ${tip('Música', 'Trilha generativa: nunca toca igual duas vezes.')}>
+  <span class="lbl">${ic('bolt', '#ffd23f', 0, 's')} Efeitos <span class="val" id="vs"></span></span><input type="range" id="ss" min="0" max="1" step=".05" value="${getVol('sfx')}" ${tip('Efeitos', 'Murros, passos, portais, minas…')}></div>`, '', 'ÁUDIO', ic('note', '#ff3df0', 0, 's'));
   const u = () => { d.querySelector('#vm').textContent = Math.round(getVol('music') * 100) + '%'; d.querySelector('#vs').textContent = Math.round(getVol('sfx') * 100) + '%'; }; u();
   d.querySelector('#sm').oninput = e => { setVol('music', +e.target.value); u(); }; d.querySelector('#ss').oninput = e => { setVol('sfx', +e.target.value); u(); play('hit'); };
 }
+
 function fullscreen() { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => { }); else document.exitFullscreen(); }
 
 // ---------- LOBBY ----------
@@ -85,41 +115,44 @@ function showLobby() { setScreen('lobby'); music('menu'); renderLobby(); }
 function renderLobby() {
   const L = A.L, isHost = A.role !== 'client', me = L.slots.find(s => s.id === A.me);
   const used = new Set(L.slots.map(s => s.ci));
-  const teamCol = t => `<div class="frame team t${t} ${t ? 'm' : 'c'}"><h2>${TEAM[t].name}</h2><div class="lbl" style="text-align:center">bolinhas ${t ? 'pretas' : 'brancas'} · ${L.slots.filter(s => s.team === t).length} jogador(es)</div>
-    ${L.slots.filter(s => s.team === t).map(s => `<div class="slot ${s.id === A.me ? 'me' : ''}">${ballC(t, s.ci)}<div class="nm" style="color:${COLORS[s.ci].c}">${COLORS[s.ci].n}<small>${s.bot ? 'bot · ' + s.bot : s.id === A.me ? 'você' : 'jogador'}</small></div>
-      ${s.bot && isHost ? `<select data-diff="${s.id}">${DIFFS.map(d => `<option ${d === s.bot ? 'selected' : ''}>${d}</option>`).join('')}</select><select data-bc="${s.id}">${COLORS.map((c, i) => `<option value="${i}" ${i === s.ci ? 'selected' : ''} ${used.has(i) && i !== s.ci ? 'disabled' : ''}>${c.n}</option>`).join('')}</select><button class="x" data-rm="${s.id}">✕</button>` : ''}
-      ${isHost && s.bot ? `<button class="x" style="color:var(--c)" data-sw="${s.id}">⇄</button>` : ''}</div>`).join('')}
-    ${isHost && L.slots.length < 8 ? `<button class="btn sm" data-add="${t}" style="width:100%;margin-top:8px">+ adicionar bot</button>` : ''}</div>`;
+  const chips = s => `<div class="chips">${COLORS.map((k, i) => `<span class="chip ${i === s.ci ? 'on' : used.has(i) ? 'used' : ''}" data-cs="${s.id}" data-ci="${i}" style="background:${k.c}" ${tip('Faixa ' + k.n, used.has(i) && i !== s.ci ? 'Já está em uso.' : i === s.ci ? 'Cor atual.' : 'Clique para usar esta cor.')}></span>`).join('')}</div>`;
+  const diffs = s => `<div class="diffs">${DIFFS.map((d, i) => `<button class="ibtn ${d === s.bot ? 'on' : ''}" data-dd="${s.id}" data-d="${d}" ${tip('Bot ' + DIFF_INFO[i][0], DIFF_INFO[i][1], icon('bot', '#38f2ff', i))}>${ic('bot', '#38f2ff', i)}</button>`).join('')}</div>`;
+  const slot = s => { const mine = s.id === A.me, canEdit = (s.bot && isHost) || mine;
+    return `<div class="slot ${mine ? 'me' : ''}" style="--sc:${COLORS[s.ci].c}">${ballC(s.team, s.ci)}
+      <div class="nm" style="color:${COLORS[s.ci].c}">${COLORS[s.ci].n}<small>${s.bot ? ic('bot', '#7d82a8', DIFFS.indexOf(s.bot), 's') + 'bot · ' + s.bot : ic('human', mine ? '#ffd23f' : '#7d82a8', 0, 's') + (mine ? 'você' : 'jogador')}</small></div>
+      <div class="act">${(isHost && s.bot) || mine ? `<button class="ibtn" data-sw="${s.id}" ${tip('Trocar de time', 'Manda esta bolinha para o outro lado.', icon('swap'))}>${ic('swap')}</button>` : ''}
+        ${isHost && s.bot ? `<button class="ibtn" data-rm="${s.id}" ${tip('Remover bot', 'Tira este bot da partida.', icon('x'))}>${ic('trash', '#ff3b4e')}</button>` : ''}</div>
+      ${canEdit ? `<div class="opt">${chips(s)}${s.bot ? diffs(s) : ''}</div>` : ''}</div>`; };
+  const teamCol = t => `<div class="frame team t${t} ${t ? 'm' : 'c'}"><div class="ph"><span class="led"></span><h2>${TEAM[t].name}</h2><span class="led r"></span></div><div class="lbl" style="justify-content:center">${ic('ball', t ? '#ff3df0' : '#38f2ff', 0, 's')} bolinhas ${t ? 'pretas' : 'brancas'} · ${L.slots.filter(s => s.team === t).length} na equipe</div>
+    ${L.slots.filter(s => s.team === t).map(slot).join('')}
+    ${isHost && L.slots.length < 8 ? `<button class="btn sm addb" data-add="${t}" ${tip('Adicionar bot', 'Entra com dificuldade normal e a primeira cor livre. Ajuste nos ícones.', icon('bot', '#38f2ff', 1))}>${ic('plus', '#3fe07a', 0, 's')} adicionar bot</button>` : ''}</div>`;
   const c = L.cfg, pi = PREPS.indexOf(c.prep);
   ui.innerHTML = `<div id="lobby"><div class="lob">${teamCol(0)}
-   <div class="frame bolts cfg col">
-     ${A.role !== 'solo' ? `<div class="lbl" style="text-align:center">código da sala</div><div class="code">${L.code}</div>
-       ${isHost ? `<div class="row spread"><button class="btn sm" id="cpy">copiar código</button><div class="seg"><button class="${L.pub ? 'on' : ''}" id="pub1">pública</button><button class="${!L.pub ? 'on' : ''}" id="pub0">privada</button></div></div>` : ''}` : '<h2 style="text-align:center">PARTIDA LOCAL</h2>'}
-     <span class="lbl">sua cor</span><div class="colors">${COLORS.map((k, i) => `<button title="${k.n}" data-col="${i}" class="${me && me.ci === i ? 'on' : used.has(i) ? 'used' : ''}" style="background:${k.c}"></button>`).join('')}</div>
-     <button class="btn sm" id="swap">⇄ trocar de time</button>
-     <span class="lbl">vitória por</span><div class="seg"><button class="${c.mode === 'time' ? 'on' : ''}" data-mode="time" ${isHost ? '' : 'disabled'}>tempo</button><button class="${c.mode === 'caps' ? 'on' : ''}" data-mode="caps" ${isHost ? '' : 'disabled'}>capturas</button></div>
-     ${c.mode === 'time' ? `<span class="lbl">duração <span class="val">${c.minutes} min</span></span><input type="range" id="rMin" min="3" max="10" value="${c.minutes}" ${isHost ? '' : 'disabled'}>`
-      : `<span class="lbl">capturas para vencer <span class="val">${c.caps}</span></span><input type="range" id="rCap" min="3" max="10" value="${c.caps}" ${isHost ? '' : 'disabled'}>`}
-     <span class="lbl">preparação <span class="val">${c.prep ? fmtTime(c.prep) : 'sem limite'}</span></span><input type="range" id="rPrep" min="0" max="6" value="${pi < 0 ? 3 : pi}" ${isHost ? '' : 'disabled'}>
-     <div class="row spread" style="margin-top:6px"><button class="btn sm" id="back">◂ sair</button>${isHost ? `<button class="btn pri" id="go">▶ começar</button>` : '<span class="lbl">aguardando o anfitrião…</span>'}</div>
+   <div class="frame cfg col" id="cfgp"><div class="ph"><span class="led"></span><h2>${A.role !== 'solo' ? 'SALA' : 'PARTIDA LOCAL'}</h2><span class="led r"></span></div>
+     ${A.role !== 'solo' ? `<div class="code" ${tip('Código da sala', 'Passe este código para os amigos entrarem. Também funciona o link do site com ?sala=' + L.code)}>${L.code}</div>
+       ${isHost ? `<div class="row spread"><button class="btn sm" id="cpy" ${tip('Copiar', 'Copia o código para a área de transferência.')}>${ic('copy', '#ffd23f', 0, 's')} copiar</button><div class="seg"><button class="${L.pub ? 'on' : ''}" id="pub1" ${tip('Pública', 'Aparece na lista de salas públicas.')}>pública</button><button class="${!L.pub ? 'on' : ''}" id="pub0" ${tip('Privada', 'Só entra quem tiver o código.')}>privada</button></div></div>` : ''}<div class="sep"></div>` : ''}
+     <span class="lbl" ${tip('Vitória', 'Por tempo: quem tiver mais capturas quando o relógio zerar (empate → prorrogação). Por capturas: quem chegar primeiro no número.')}>${ic('flag', '#ffd23f', 0, 's')} vitória por</span><div class="seg"><button class="${c.mode === 'time' ? 'on' : ''}" data-mode="time" ${isHost ? '' : 'disabled'}>${ic('clock', '#38f2ff', 0, 's')}tempo</button><button class="${c.mode === 'caps' ? 'on' : ''}" data-mode="caps" ${isHost ? '' : 'disabled'}>${ic('flag', '#ff3df0', 0, 's')}capturas</button></div>
+     ${c.mode === 'time' ? `<span class="lbl">duração <span class="val">${c.minutes} min</span></span><input type="range" id="rMin" min="3" max="10" value="${c.minutes}" ${isHost ? '' : 'disabled'} ${tip('Duração', 'De 3 a 10 minutos. Padrão: 5.')}>`
+      : `<span class="lbl">capturas para vencer <span class="val">${c.caps}</span></span><input type="range" id="rCap" min="3" max="10" value="${c.caps}" ${isHost ? '' : 'disabled'} ${tip('Capturas', 'De 3 a 10. Padrão: 5.')}>`}
+     <span class="lbl">${ic('gear', '#3fe07a', 0, 's')} preparação <span class="val">${c.prep ? fmtTime(c.prep) : 'sem limite'}</span></span><input type="range" id="rPrep" min="0" max="6" value="${pi < 0 ? 3 : pi}" ${isHost ? '' : 'disabled'} ${tip('Fase de preparação', 'Tempo para montar as bases: 30s a 3min, ou sem limite. Acaba antes se todos clicarem PRONTO.')}>
+     <div class="sep"></div>
+     <div class="row spread"><button class="btn sm" id="back" ${tip('Sair', 'Volta para o menu.')}>${ic('back', '#b9bed6', 0, 's')} sair</button>${isHost ? `<button class="btn pri" id="go" ${tip('Começar', 'Vai para a fase de preparação das bases.')}>${ic('play', '#38f2ff', 0, 's')} começar</button>` : '<span class="lbl"><span class="led"></span> aguardando o anfitrião…</span>'}</div>
    </div>${teamCol(1)}</div></div>`;
-  hydrate(); bind();
+  hydrate(); bind(); dress($('#cfgp'), 2); ui.querySelectorAll('.team').forEach(t => dress(t, 1));
   const pick = (ci, team) => { if (A.role === 'client') return A.net.send({ t: 'pick', ci, team }); const s = L.slots.find(s => s.id === A.me); if (ci != null && !L.slots.some(q => q.ci === ci && q !== s)) s.ci = ci; if (team != null) s.team = team; lobbyChanged(); };
-  ui.querySelectorAll('[data-col]').forEach(b => b.onclick = () => pick(+b.dataset.col, null));
-  $('#swap').onclick = () => pick(null, me ? 1 - me.team : 0);
+  ui.querySelectorAll('[data-cs]').forEach(b => b.onclick = () => { play('ui'); const id = +b.dataset.cs, ci = +b.dataset.ci; if (id === A.me) return pick(ci, null); const s = L.slots.find(s => s.id === id); if (s && !L.slots.some(q => q.ci === ci)) { s.ci = ci; lobbyChanged(); } });
+  ui.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { const id = +b.dataset.sw; if (id === A.me) return pick(null, me ? 1 - me.team : 0); const s = L.slots.find(s => s.id === id); s.team = 1 - s.team; lobbyChanged(); });
   $('#back').onclick = showMenu;
   if (!isHost) return;
   ui.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { addBot(+b.dataset.add, 'normal'); lobbyChanged(); });
-  ui.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { L.slots = L.slots.filter(s => s.id !== +b.dataset.rm); lobbyChanged(); });
-  ui.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { const s = L.slots.find(s => s.id === +b.dataset.sw); s.team = 1 - s.team; lobbyChanged(); });
-  ui.querySelectorAll('[data-diff]').forEach(b => b.onchange = () => { L.slots.find(s => s.id === +b.dataset.diff).bot = b.value; lobbyChanged(); });
-  ui.querySelectorAll('[data-bc]').forEach(b => b.onchange = () => { L.slots.find(s => s.id === +b.dataset.bc).ci = +b.value; lobbyChanged(); });
+  ui.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { L.slots = L.slots.filter(s => s.id !== +b.dataset.rm); tipHide(); lobbyChanged(); });
+  ui.querySelectorAll('[data-dd]').forEach(b => b.onclick = () => { L.slots.find(s => s.id === +b.dataset.dd).bot = b.dataset.d; lobbyChanged(); });
   ui.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { c.mode = b.dataset.mode; lobbyChanged(); });
   const rr = (id, f) => { const e = $(id); if (e) { e.oninput = () => { f(+e.value); const v = e.previousElementSibling.querySelector('.val'); if (v) v.textContent = id === '#rMin' ? c.minutes + ' min' : id === '#rCap' ? c.caps : (c.prep ? fmtTime(c.prep) : 'sem limite'); }; e.onchange = lobbyChanged; } };
   rr('#rMin', v => c.minutes = v); rr('#rCap', v => c.caps = v); rr('#rPrep', v => c.prep = PREPS[v]);
   if ($('#cpy')) $('#cpy').onclick = () => { navigator.clipboard?.writeText(L.code); toast('Código copiado: ' + L.code); };
   if ($('#pub1')) { $('#pub1').onclick = () => { L.pub = true; beat(); lobbyChanged(); }; $('#pub0').onclick = () => { L.pub = false; NET.rooms.del(L.code); lobbyChanged(); }; }
-  $('#go').onclick = () => { if (!L.slots.some(s => s.team === 0) || !L.slots.some(s => s.team === 1)) return toast('Cada time precisa de pelo menos uma bolinha!'); startBuild(); };
+  $('#go').onclick = () => { if (!L.slots.some(s => s.team === 0) || !L.slots.some(s => s.team === 1)) return toast('Cada time precisa de pelo menos uma bolinha!'); tipHide(); startBuild(); };
 }
 
 // ---------- REDE ----------
@@ -218,26 +251,24 @@ function enterBuild() {
   setScreen('build'); music('build'); rend.newFloor(); A.dirty = true;
   A.editor = new Editor(rend, A.myTeam, () => A.map, sendOp, onSel);
   const T = A.myTeam;
-  ui.innerHTML = `<div id="pal" class="frame ${T ? 'm' : 'c'}"><h2>CONSTRUÇÃO</h2><div class="lbl">base dos ${TEAM[T].name}</div>
-    <div class="budget"><div id="bud"></div><span id="budT"></span></div>
-    <div class="items">${PALETTE.map(k => `<div class="item" data-k="${k}"><canvas width="64" height="64"></canvas><b>${ELEMENTS[k].n}</b><i>${ELEMENTS[k].cost}${k === 'wall' ? '/bloco' : ''} ¢</i></div>`).join('')}</div>
-    <div class="keys"><b>ARRASTE</b>ou <b>CLIQUE</b> no item e depois no mapa<br><b>CLIQUE</b>seleciona · arraste move<br><b>ALÇAS</b>esticam · <b>SCROLL</b> tamanho<br><b>R</b>gira <b>F</b>espelha <b>DEL</b>apaga<br><b>BOTÃO DIR.</b>apaga paredes/itens</div></div>
-   <div id="btop"><div class="row"><div class="frame timer" id="ptime">--:--</div><div class="frame" style="padding:10px 14px"><div class="lbl" style="margin-bottom:6px">prontos</div><div class="readyl" id="rdy"></div></div></div>
-    <div class="row"><button class="btn sm" id="bAuto">⚙ gerar base</button><button class="btn sm" id="bClr">✕ limpar</button><button class="btn ok" id="bRdy">✔ PRONTO</button></div></div>
-   <div id="seltb" class="frame"><button data-a="rot" title="Girar (R)">⟳</button><button data-a="mir" title="Espelhar (F)">⇋</button><button data-a="min" title="Diminuir (−)">−</button><button data-a="plus" title="Aumentar (+)">+</button><button data-a="del" title="Apagar (Del)" style="color:var(--r)">✕</button></div>`;
+  ui.innerHTML = `<div id="pal" class="frame ${T ? 'm' : 'c'}"><div class="ph" style="--pc:${TEAM[T].neon}"><span class="led"></span><h2>CONSTRUÇÃO</h2><span class="led r"></span></div><div class="lbl" style="justify-content:center">${ic('flag', TEAM[T].neon, 0, 's')} base dos ${TEAM[T].name}</div>
+    <div class="budget" ${tip('Créditos', 'Orçamento do time para construir. Cada item custa créditos; apagar devolve.', icon('coin', '#ffd23f'))}><div id="bud"></div><span id="budT"></span></div>
+    <div class="items">${PALETTE.map(k => `<div class="item" data-k="${k}" ${tip(ELEMENTS[k].n.toUpperCase() + ' · ' + ELEMENTS[k].cost + (k === 'wall' ? ' por bloco' : '') + ' ¢', ELEMENTS[k].d + (ELEMENTS[k].min ? '<br><br><span class=dim>Redimensionável' + (ELEMENTS[k].w ? ', esticável' : '') + '. R gira, F espelha, D duplica.</span>' : ''))}><canvas width="64" height="64"></canvas><b>${ELEMENTS[k].n}</b><i>${ELEMENTS[k].cost}${k === 'wall' ? '/bloco' : ''} ¢</i></div>`).join('')}</div>
+    <div class="sep"></div>
+    <div class="keys"><b>ARRASTE</b>ou <b>CLIQUE</b> no item e depois no mapa<br><b>CLIQUE</b>seleciona · arraste move<br><b>ALÇAS</b>esticam · <b>SCROLL</b> tamanho<br><b>R</b>gira <b>F</b>espelha <b>D</b>duplica <b>DEL</b>apaga<br><b>BOTÃO DIR.</b>apaga paredes/itens</div></div>
+   <div id="btop"><div class="row"><div class="frame s timer" ${tip('Preparação', 'Tempo restante para montar. Termina antes se todos estiverem PRONTOS.', icon('clock'))}>${ic('clock', '#38f2ff')}<span id="ptime">--:--</span></div><div class="frame s" style="padding:4px 8px" ${tip('Prontos', 'Jogadores humanos que já confirmaram. Bots estão sempre prontos.')}><div class="lbl" style="margin-bottom:6px">${ic('check', '#3fe07a', 0, 's')} prontos</div><div class="readyl" id="rdy"></div></div></div>
+    <div class="row"><button class="btn sm" id="bAuto" ${tip('Gerar base', 'Monta uma base automática com o orçamento todo. Substitui o que você fez.', icon('gear'))}>${ic('gear', '#38f2ff', 0, 's')} gerar base</button><button class="btn sm" id="bClr" ${tip('Limpar', 'Apaga tudo da sua metade e devolve os créditos.', icon('trash', '#ff3b4e'))}>${ic('trash', '#ff3b4e', 0, 's')} limpar</button><button class="btn ok" id="bRdy" ${tip('Pronto', 'Confirma que sua base está montada. Clique de novo para desfazer.')}>${ic('check', '#3fe07a', 0, 's')} <span>PRONTO</span></button></div></div>
+   <div id="seltb" class="frame s"><button data-a="rot" ${tip('Girar', 'Atalho: R')}>${ic('rot', '#38f2ff')}</button><button data-a="mir" ${tip('Espelhar', 'Atalho: F')}>${ic('mirror', '#38f2ff')}</button><button data-a="dup" ${tip('Duplicar', 'Cria uma cópia ao lado (se couber e houver créditos). Atalho: D')}>${ic('dup', '#ffd23f')}</button><button data-a="min" ${tip('Diminuir', 'Atalho: − ou scroll')}>${ic('minus', '#b9bed6')}</button><button data-a="plus" ${tip('Aumentar', 'Atalho: + ou scroll')}>${ic('plus', '#b9bed6')}</button><button data-a="del" ${tip('Apagar', 'Devolve os créditos. Atalho: Del')}>${ic('trash', '#ff3b4e')}</button></div>`;
+  dress($('#pal'), 2); A.holeT = 0;
   bind();
-  const tip = $('#tip');
   ui.querySelectorAll('.item').forEach(it => {
-    const k = it.dataset.k, e = ELEMENTS[k];
-    it.onmouseenter = () => { play('hover'); tip.innerHTML = `<b>${e.n.toUpperCase()} · <i>${e.cost}${k === 'wall' ? ' por bloco' : ''} créditos</i></b>${e.d}${e.min ? '<br><br><span class="dim">Redimensionável' + (e.w ? ', esticável' : '') + '. R gira, F espelha.</span>' : ''}`; tip.style.display = 'block'; };
-    it.onmousemove = ev => { tip.style.left = ev.clientX + 18 + 'px'; tip.style.top = Math.min(innerHeight - tip.offsetHeight - 10, ev.clientY + 10) + 'px'; };
-    it.onmouseleave = () => tip.style.display = 'none';
-    it.onmousedown = ev => { ev.preventDefault(); tip.style.display = 'none'; A.editor.startDrag(k); if (k !== 'wall') play('ui'); };
+    const k = it.dataset.k;
+    it.onmousedown = ev => { ev.preventDefault(); tipHide(); A.editor.startDrag(k); if (k !== 'wall') play('ui'); };
   });
   $('#bAuto').onclick = () => sendOp({ o: 'auto', seed: Math.random() * 1e9 | 0 });
   $('#bClr').onclick = () => sendOp({ o: 'clear' });
   $('#bRdy').onclick = () => { const v = !A.ready[A.me]; if (A.role === 'client') A.net.send({ t: 'ready', v }); A.ready[A.me] = v; play('ready'); checkReady(); };
-  ui.querySelectorAll('#seltb button').forEach(b => b.onclick = () => { const o = A.editor.selObj(); if (!o) return; ({ rot: () => A.editor.rotate(o), mir: () => A.editor.mirror(o), min: () => A.editor.scale(o, -1), plus: () => A.editor.scale(o, 1), del: () => { sendOp({ o: 'del', id: o.id }); A.editor.select(null); } })[b.dataset.a](); });
+  ui.querySelectorAll('#seltb button').forEach(b => b.onclick = () => { const o = A.editor.selObj(); if (!o) return; ({ rot: () => A.editor.rotate(o), mir: () => A.editor.mirror(o), dup: () => A.editor.dup(o), min: () => A.editor.scale(o, -1), plus: () => A.editor.scale(o, 1), del: () => { sendOp({ o: 'del', id: o.id }); A.editor.select(null); } })[b.dataset.a](); });
 }
 function onSel(o) { const tb = $('#seltb'); if (!tb) return; tb.style.display = o ? 'flex' : 'none'; }
 function buildUI(rt) {
@@ -245,10 +276,11 @@ function buildUI(rt) {
   const b = $('#bud'); if (!b) return;
   b.style.width = (100 - sp / BUDGET * 100) + '%'; $('#budT').textContent = `${BUDGET - sp} / ${BUDGET} créditos`;
   $('#ptime').textContent = A.L.cfg.prep ? fmtTime(A.prep) : '∞'; $('#ptime').style.color = A.L.cfg.prep && A.prep < 10 ? 'var(--r)' : '';
-  $('#rdy').innerHTML = A.L.slots.filter(s => !s.bot).map(s => `<span title="${COLORS[s.ci].n}" style="background:${A.ready[s.id] ? COLORS[s.ci].c : '#1a1b28'}"></span>`).join('');
-  $('#bRdy').textContent = A.ready[A.me] ? '✔ PRONTO!' : '✔ PRONTO'; $('#bRdy').classList.toggle('pri', !!A.ready[A.me]);
+  $('#rdy').innerHTML = A.L.slots.filter(s => !s.bot).map(s => `<span data-th="${COLORS[s.ci].n}" data-tip="${A.ready[s.id] ? 'pronto' : 'montando…'}" style="background:${A.ready[s.id] ? COLORS[s.ci].c : '#1a1b28'}"></span>`).join('');
+  $('#bRdy span').textContent = A.ready[A.me] ? 'PRONTO!' : 'PRONTO'; $('#bRdy').classList.toggle('pri', !!A.ready[A.me]);
   ui.querySelectorAll('.item').forEach(it => { const k = it.dataset.k; it.classList.toggle('poor', ELEMENTS[k].cost > BUDGET - sp); it.classList.toggle('on', A.editor.tool === k || A.editor.drag === k || A.editor.place === k);
     if (rt - (it._t || 0) > .08) { it._t = rt; drawIcon(it.querySelector('canvas'), k, T, rt, rend); } });
+  if (rt - A.holeT > 1) { A.holeT = rt; const [a, b] = rend.toScreen(0, 0), [c, d] = rend.toScreen(W, H), h = [Math.max(250, a), Math.max(0, b), Math.min(innerWidth, c) - Math.max(250, a), Math.min(innerHeight, d) - Math.max(0, b)].map(Math.round); if (String(h) !== String(decor.hole)) decor.set('build', h); }
   const o = A.editor.selObj(), tb = $('#seltb');
   if (o && tb) { const [sx, sy] = rend.toScreen(o.x, (o.h ? o.y - o.h / 2 : o.y - (o.r || 5)) - 10); tb.style.display = 'flex'; tb.style.left = sx + 'px'; tb.style.top = sy + 'px'; }
 }
@@ -265,12 +297,12 @@ function startPlay() {
 function enterPlay(carved) {
   const me = A.L.slots.find(s => s.id === A.me); A.myTeam = me ? me.team : 0;
   setScreen('play'); music('play'); play('reveal'); rend.bake(A.map); A.bubbles = {}; A.paused = false; A.acc = 0; rend.parts.length = 0;
-  ui.innerHTML = `<canvas id="mini"></canvas>
-   <div id="score"><div class="s a">0<span class="fst" id="f0"></span></div><div class="t" id="clock">5:00<small id="mode"></small></div><div class="s b">0<span class="fst" id="f1"></span></div></div>
+  ui.innerHTML = `<div id="miniw" class="frame s" ${tip('Minimapa', 'Bandeiras, aliados e inimigos à vista. Pulso (E) revela armadilhas.', icon('radar'))}><canvas id="mini"></canvas></div>
+   <div id="score"><div class="s a" ${tip(TEAM[0].name, 'Capturas do time branco. Abaixo: onde está a bandeira deles.', icon('flag', '#38f2ff'))}>0<span class="fst" id="f0"></span></div><div class="t" id="clock" ${tip('Relógio', 'Tempo restante ou meta de capturas. Empate no tempo → prorrogação: a próxima captura vence.', icon('clock'))}>5:00<small id="mode"></small></div><div class="s b" ${tip(TEAM[1].name, 'Capturas do time preto. Abaixo: onde está a bandeira deles.', icon('flag', '#ff3df0'))}>0<span class="fst" id="f1"></span></div></div>
    <div id="feed"></div><div id="ann"></div>
-   <div id="abil"><div class="ab" id="aD"><span class="ic">💨</span><span class="k">DIR/ESPAÇO</span><div class="cd"></div></div>
+   <div id="abil"><div class="ab" id="aD" ${tip('Dash', 'Arrancada rápida: desvia de murros e pula fossos. Mais lento com a bandeira.', icon('dash'))}>${ic('dash', '#38f2ff', 0, 'l')}<span class="k">DIR/ESPAÇO</span><div class="cd"></div></div>
      <div class="col" style="align-items:center;gap:6px"><div class="charge"><div id="chg"></div></div><span class="lbl" id="hint">segure o clique · solte no alvo</span></div>
-     <div class="ab" id="aQ"><span class="ic">🛡</span><span class="k">Q/SHIFT</span><div class="cd"></div></div><div class="ab" id="aE"><span class="ic" id="eic">📡</span><span class="k">E/ALT</span><div class="cd"></div></div></div>
+     <div class="ab" id="aQ" ${tip('Escudo', 'Bloqueia murros por um instante. Recarga de 4s.', icon('shield'))}>${ic('shield', '#3fe07a', 0, 'l')}<span class="k">Q/SHIFT</span><div class="cd"></div></div><div class="ab" id="aE" ${tip('Pulso / Passe', 'Sem bandeira: revela minas e holo-paredes. Com bandeira: arremessa para o aliado mais próximo.', icon('radar'))}><img class="pi l" id="eic" src="${icon('radar', '#ff3df0')}"><span class="k">E/ALT</span><div class="cd"></div></div></div>
    <div id="board"></div><div id="wheel">${CHATS.map((c, i) => `<div data-i="${i}" style="left:${50 + Math.cos(i * Math.PI / 2 - Math.PI / 2) * 38}%;top:${50 + Math.sin(i * Math.PI / 2 - Math.PI / 2) * 38}%">${i + 1} · ${c}</div>`).join('')}</div>`;
   const mini = $('#mini'); mini.width = 520; mini.height = 312;
   setTimeout(() => announce(carved ? `A ARENA ABRIU ${carved} BRECHA${carved > 1 ? 'S' : ''}!` : 'MAPA REVELADO!', TEAM[A.myTeam].neon), 50);
@@ -335,7 +367,7 @@ function hud(v, rt) {
   if (me) {
     const cd = (id, val, max) => { const e = $(id + ' .cd'); e.style.transform = `scaleY(${clamp(val / max, 0, 1)})`; };
     cd('#aD', A.S ? me.cdd : me.cdd, me.carry >= 0 ? 1.6 : 1); cd('#aQ', A.S ? me.cds : me.cds, 4); cd('#aE', A.S ? me.cde : me.cde, me.carry >= 0 ? 1.5 : 8);
-    $('#eic').textContent = me.carry >= 0 ? '⚑' : '📡';
+    const ek = me.carry >= 0 ? 'flag' : 'radar'; if (A.eic !== ek) { A.eic = ek; $('#eic').src = icon(ek, ek === 'flag' ? '#ffd23f' : '#ff3df0'); }
     const c = me.ch >= 0 ? Math.min(1, me.ch / .5) : 0, ch = $('#chg'); ch.style.width = c * 100 + '%'; ch.classList.toggle('full', c >= 1);
     $('#hint').textContent = me.carry >= 0 ? (A.S && A.S.flags[me.team].st !== 'home' || (!A.S && v.flags[me.team].st !== 0) ? 'sua bandeira precisa estar em casa!' : 'leve a bandeira até sua área!') : c >= 1 ? 'MURRO MÁXIMO PRONTO!' : 'segure o clique · solte no alvo';
   }
@@ -363,7 +395,7 @@ function scoreboard(show, v) {
   const b = $('#board'); if (!b) return; b.style.display = show ? 'flex' : 'none'; if (!show || !v) return;
   const st = p => p.s.caps != null ? [p.s.caps, p.s.grabs, p.s.rets, p.s.ko, p.s.falls] : p.s;
   const rows = [...v.players].sort((a, c) => a.team - c.team || st(c)[0] - st(a)[0]);
-  b.innerHTML = `<div class="frame bolts panel"><h2 style="text-align:center">PLACAR · ${v.caps[0]} × ${v.caps[1]}</h2><br><table><thead><tr><th></th><th>COR</th><th>CAPTURAS</th><th>ROUBOS</th><th>RESGATES</th><th>MURROS MÁX.</th><th>QUEDAS</th></tr></thead><tbody>
+  b.innerHTML = `<div class="frame panel"><div class="ph"><span class="led"></span>${ic('list', '#ffd23f', 0, 's')}<h2>PLACAR · ${v.caps[0]} × ${v.caps[1]}</h2><span class="led r"></span></div><table><thead><tr><th></th><th>COR</th><th>${ic('flag', '#ffd23f', 0, 's')}CAPT.</th><th>${ic('bolt', '#ff3df0', 0, 's')}ROUBOS</th><th>${ic('shield', '#3fe07a', 0, 's')}RESG.</th><th>${ic('bolt', '#ffd23f', 0, 's')}MÁX.</th><th>${ic('x', '#ff3b4e', 0, 's')}QUEDAS</th></tr></thead><tbody>
    ${rows.map(p => { const s = st(p) || [0, 0, 0, 0, 0], sl = A.L.slots.find(q => q.id === p.id); return `<tr class="t${p.team}"><td>${ballC(p.team, p.ci)}</td><td style="color:${COLORS[p.ci].c}">${COLORS[p.ci].n}${sl && sl.bot ? ' <span class="dim">(bot)</span>' : ''}${p.id === A.me ? ' ◂' : ''}</td>${s.map(n => `<td>${n}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>`;
   b.querySelectorAll('canvas').forEach(c => { c.style.cssText = 'position:static;width:28px;height:28px'; }); hydrate(b);
 }
@@ -374,7 +406,7 @@ function showEnd(w) {
   music('end'); ambience(false);
   const d = modal(`<div id="endS"><div class="win" style="color:${w < 0 ? '#ffd23f' : TEAM[w].neon};text-shadow:0 0 24px ${w < 0 ? '#ffd23f' : TEAM[w].neon},4px 4px 0 #05050a">${win}</div>
    <div style="text-align:center" class="lbl">${w < 0 ? 'ninguém levou essa' : mine ? 'vitória do seu time!' : 'derrota… revanche?'} · ${v ? v.caps[0] + ' × ' + v.caps[1] : ''}</div><br><div id="endB"></div><br>
-   <div class="row spread">${A.role !== 'client' ? '<button class="btn pri" id="again">↻ jogar de novo</button>' : '<span class="lbl">aguardando o anfitrião…</span>'}<button class="btn" id="menuB">◂ menu</button></div></div>`);
+   <div class="row spread">${A.role !== 'client' ? `<button class="btn pri" id="again">${ic('rot', '#38f2ff', 0, 's')} jogar de novo</button>` : '<span class="lbl">aguardando o anfitrião…</span>'}<button class="btn" id="menuB">${ic('back', '#b9bed6', 0, 's')} menu</button></div></div>`, '', 'FIM DE JOGO', ic('flag', '#ffd23f', 0, 's'));
   d.onmousedown = null; d.querySelector('.mclose').remove();
   const bb = $('#board'); scoreboard(true, v); if (bb) { d.querySelector('#endB').innerHTML = bb.querySelector('table').outerHTML; bb.style.display = 'none'; hydrate(d); d.querySelectorAll('canvas').forEach(c => c.style.cssText = 'position:static;width:28px;height:28px'); }
   if ($('#again')) $('#again').onclick = () => { A.S = null; A.L.phase = 'lobby'; if (A.role === 'host') { A.net.all({ t: 'lobby', L: A.L }); beat(); } showLobby(); };
@@ -383,7 +415,7 @@ function showEnd(w) {
 function pauseMenu() {
   if (A.screen !== 'play' || $('#pauseM')) return;
   if (A.role === 'solo') A.paused = true;
-  const d = modal(`<div id="pauseM" class="col" style="align-items:center"><h2>PAUSA</h2><br><button class="btn pri" id="cont">▶ continuar</button><button class="btn" id="aud">♪ áudio</button><button class="btn" id="ctl">controles</button><button class="btn mag" id="quit">◂ sair da partida</button></div>`);
+  const d = modal(`<div id="pauseM" class="col" style="align-items:stretch;min-width:300px"><button class="btn pri" id="cont">${ic('play', '#38f2ff', 0, 's')} continuar</button><button class="btn" id="aud">${ic('note', '#ff3df0', 0, 's')} áudio</button><button class="btn" id="ctl">${ic('gear', '#ffd23f', 0, 's')} controles</button><button class="btn mag" id="quit">${ic('back', '#ff3df0', 0, 's')} sair da partida</button></div>`, '', 'PAUSA', ic('gear', '#38f2ff', 0, 's'));
   const close = () => { ui.querySelectorAll('.modal').forEach(m => m.remove()); A.paused = false; };
   d.querySelector('#cont').onclick = close; d.querySelector('#aud').onclick = showSettings; d.querySelector('#ctl').onclick = showControls; d.querySelector('#quit').onclick = showMenu;
   d.addEventListener('mousedown', e => { if (e.target === d) close(); }); d.querySelector('.mclose').onclick = close;
@@ -391,7 +423,7 @@ function pauseMenu() {
 
 // ---------- ENTRADA ----------
 function resizeOver() { over.width = innerWidth; over.height = innerHeight; }
-addEventListener('resize', () => { rend.resize(A.screen === 'build' ? 'build' : 'play'); resizeOver(); });
+addEventListener('resize', () => { rend.resize(A.screen === 'build' ? 'build' : 'play'); resizeOver(); decor.resize(); A.holeT = 0; });
 addEventListener('contextmenu', e => { if (e.target === cv || e.target === over || A.screen === 'play' || A.screen === 'build') e.preventDefault(); });
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
@@ -435,6 +467,7 @@ let last = performance.now(), hudT = 0, miniT = 0;
 function loop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; const rt = now / 1000;
   const scr = A.screen;
+  if (scr !== 'play') decor.frame(dt);
   if (scr === 'menu' || scr === 'lobby') {
     const S = A.demo || (A.demo = makeDemo());
     for (let i = 0; i < 2; i++) { step(S, dt / 2); if (S.ev.length > 200) S.ev.length = 0; }

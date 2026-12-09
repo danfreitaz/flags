@@ -82,6 +82,21 @@ export function applyEdit(m, t, op) {
       if (!canPlace(t, objBox(o))) return false;
       m.objs.push(o); return true;
     }
+    case 'dup': { // copia ao lado, onde couber
+      let o = m.objs.find(o => o.id === op.id && o.t === t); if (!o) return false;
+      if (o.k === 'portal' && !o.main) o = m.objs.find(q => q.id === o.link) || o;
+      if (ELEMENTS[o.k].cost > budget) return false;
+      const b = o.k === 'portal' ? m.objs.find(q => q.id === o.link) : null, bx = objBox(o), sw = bx[2] - bx[0] + 8, sh = bx[3] - bx[1] + 8;
+      const over = (q, n) => { const A = objBox(q), B = objBox(n); return A[0] < B[2] && B[0] < A[2] && A[1] < B[3] && B[1] < A[3]; };
+      const offs = [[sw, 0], [-sw, 0], [0, sh], [0, -sh], [sw, sh], [-sw, sh], [sw, -sh], [-sw, -sh], [16, 16], [-16, 16], [16, -16], [-16, -16]];
+      for (let pass = 0; pass < 2; pass++) for (const [dx, dy] of offs) {
+        const n = { ...o, id: m.nid, x: o.x + dx, y: o.y + dy }, nb = b ? { ...b, id: m.nid + 1, x: b.x + dx, y: b.y + dy } : null;
+        if (!canPlace(t, objBox(n)) || (nb && !canPlace(t, objBox(nb)))) continue;
+        if (!pass && m.objs.some(q => over(q, n) || (nb && over(q, nb)))) continue;
+        m.nid += nb ? 2 : 1; if (nb) { n.link = nb.id; nb.link = n.id; m.objs.push(n, nb); } else m.objs.push(n); return true;
+      }
+      return false;
+    }
     case 'del': {
       const o = m.objs.find(o => o.id === op.id && o.t === t); if (!o) return false;
       m.objs = m.objs.filter(x => x !== o && !(o.k === 'portal' && x.id === o.link)); return true;

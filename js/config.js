@@ -26,7 +26,7 @@ export const CHATS = ['Vem comigo!', 'Defende a base!', 'Pega a bandeira!', 'Soc
 // Elementos de construção. shape: tile | rect | circle | point | pair
 export const ELEMENTS = {
   wall:    { n: 'Parede', cost: 1, shape: 'tile', d: 'Arraste no mapa para erguer paredes em linha reta. Bloqueia todo mundo. 1 crédito por bloco. Botão direito apaga.' },
-  crate:   { n: 'Contêiner', cost: 4, shape: 'rect', w: 32, h: 16, min: 16, max: 96, d: 'Bloco de carga sólido. Estique pelas alças, gire e redimensione. Cobertura contra socos.' },
+  crate:   { n: 'Contêiner', cost: 4, shape: 'rect', w: 32, h: 16, min: 16, max: 96, d: 'Bloco de carga sólido. Estique pelas alças, gire e redimensione. Cobertura contra cortes.' },
   barrier: { n: 'Barreira de Energia', cost: 6, shape: 'rect', w: 48, h: 8, min: 16, max: 96, thin: 1, d: 'Campo de força do seu time: aliados atravessam, inimigos batem nele. Ótima porta secreta.' },
   holo:    { n: 'Holo-Parede', cost: 5, shape: 'rect', w: 32, h: 16, min: 16, max: 96, d: 'Parede falsa. Para o inimigo parece uma parede de verdade, mas todos atravessam. Pulso (E) revela.' },
   pillar:  { n: 'Pilar', cost: 3, shape: 'circle', r: 10, min: 6, max: 22, d: 'Coluna de concreto redonda. Sólida para todos. Use o scroll para redimensionar.' },

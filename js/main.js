@@ -44,10 +44,10 @@ document.addEventListener('mouseover', e => { const t = e.target.closest && e.ta
 document.addEventListener('mousemove', e => { if (tipFor) { if (!document.body.contains(tipFor)) return tipHide(); tipPos(e); } });
 const tip = (th, txt, ico) => `data-th="${esc(th)}" data-tip="${esc(txt)}"${ico ? ` data-ti="${ico}"` : ''}`;
 const DIFF_INFO = [
-  ['RUIM', 'Reage devagar, mira torto e solta o murro antes da hora. Esquece que existe dash. Ótimo para aprender.'],
+  ['RUIM', 'Reage devagar, mira torto e solta o corte antes da hora. Esquece que existe dash. Ótimo para aprender.'],
   ['NORMAL', 'Reação humana comum. Às vezes espera a carga cheia, desvia de vez em quando e usa o pulso no campo inimigo.'],
-  ['BOM', 'Lê o jogo: antecipa seu movimento, carrega o murro máximo com paciência, desvia e usa escudo na hora certa.'],
-  ['MESTRE', 'Reflexo afiado. Prevê trajetórias, quase sempre acerta o murro máximo, esquiva com dash e passa a bandeira pro aliado.'],
+  ['BOM', 'Lê o jogo: antecipa seu movimento, carrega o corte máximo com paciência, desvia e usa escudo na hora certa.'],
+  ['MESTRE', 'Reflexo afiado. Prevê trajetórias, quase sempre acerta o corte máximo, esquiva com dash e passa a bandeira pro aliado.'],
 ];
 
 function showMenu() {
@@ -84,9 +84,9 @@ function showControls() {
   const k = (keys, txt, ico) => `<b>${keys}</b><span class="row" style="gap:10px;flex-wrap:nowrap">${ico ? ic(ico, '#38f2ff', 0, 's') : ''}<span>${txt}</span></span>`;
   modal(`<div class="ctl">
   ${k('W A S D', 'mover a bolinha', 'ball')}
-  ${k('MOUSE ESQ.', 'segure para carregar o murro e solte para bater. <i style="color:var(--y)">Murro MÁXIMO</i> (carga cheia) atordoa e derruba a bandeira', 'bolt')}
+  ${k('MOUSE ESQ.', 'adaga-sabre de luz: segure para carregar e solte para cortar em arco. <i style="color:var(--y)">Corte MÁXIMO</i> (carga cheia) atordoa e derruba a bandeira', 'bolt')}
   ${k('MOUSE DIR. / ESPAÇO', 'dash — desvia e pula por cima de fossos', 'dash')}
-  ${k('Q / SHIFT', 'escudo — bloqueia murros por um instante', 'shield')}
+  ${k('Q / SHIFT', 'escudo — bloqueia cortes por um instante', 'shield')}
   ${k('E / ALT', 'pulso: revela minas e holo-paredes inimigas · com a bandeira: arremessa para um aliado', 'radar')}
   ${k('TAB', 'placar', 'list')}${k('MEIO · 1 2 3 4', 'comunicação rápida (bots aliados obedecem)', 'tower')}
   ${k('T', 'tela cheia', 'full')}${k('ESC / P', 'pausa', 'gear')}</div><div class="sep" style="margin:18px 0"></div>
@@ -100,7 +100,7 @@ function showControls() {
 
 function showSettings() {
   const d = modal(`<div class="col" style="min-width:380px"><span class="lbl">${ic('note', '#ff3df0', 0, 's')} Música <span class="val" id="vm"></span></span><input type="range" id="sm" min="0" max="1" step=".05" value="${getVol('music')}" ${tip('Música', 'Trilha generativa: nunca toca igual duas vezes.')}>
-  <span class="lbl">${ic('bolt', '#ffd23f', 0, 's')} Efeitos <span class="val" id="vs"></span></span><input type="range" id="ss" min="0" max="1" step=".05" value="${getVol('sfx')}" ${tip('Efeitos', 'Murros, passos, portais, minas…')}></div>`, '', 'ÁUDIO', ic('note', '#ff3df0', 0, 's'));
+  <span class="lbl">${ic('bolt', '#ffd23f', 0, 's')} Efeitos <span class="val" id="vs"></span></span><input type="range" id="ss" min="0" max="1" step=".05" value="${getVol('sfx')}" ${tip('Efeitos', 'Cortes de sabre, passos, portais, minas…')}></div>`, '', 'ÁUDIO', ic('note', '#ff3df0', 0, 's'));
   const u = () => { d.querySelector('#vm').textContent = Math.round(getVol('music') * 100) + '%'; d.querySelector('#vs').textContent = Math.round(getVol('sfx') * 100) + '%'; }; u();
   d.querySelector('#sm').oninput = e => { setVol('music', +e.target.value); u(); }; d.querySelector('#ss').oninput = e => { setVol('sfx', +e.target.value); u(); play('hit'); };
 }
@@ -305,9 +305,9 @@ function enterPlay(carved) {
   ui.innerHTML = `<div id="miniw" class="frame s" ${tip('Minimapa', 'Bandeiras, aliados e inimigos à vista. Pulso (E) revela armadilhas.', icon('radar'))}><canvas id="mini"></canvas></div>
    <div id="score"><div class="s a" ${tip(TEAM[0].name, 'Capturas do time branco. Abaixo: onde está a bandeira deles.', icon('flag', '#38f2ff'))}>0<span class="fst" id="f0"></span></div><div class="t" id="clock" ${tip('Relógio', 'Tempo restante ou meta de capturas. Empate no tempo → prorrogação: a próxima captura vence.', icon('clock'))}>5:00<small id="mode"></small></div><div class="s b" ${tip(TEAM[1].name, 'Capturas do time preto. Abaixo: onde está a bandeira deles.', icon('flag', '#ff3df0'))}>0<span class="fst" id="f1"></span></div></div>
    <div id="feed"></div><div id="ann"></div>
-   <div id="abil"><div class="ab" id="aD" ${tip('Dash', 'Arrancada rápida: desvia de murros e pula fossos. Mais lento com a bandeira.', icon('dash'))}>${ic('dash', '#38f2ff', 0, 'l')}<span class="k">DIR/ESPAÇO</span><div class="cd"></div></div>
+   <div id="abil"><div class="ab" id="aD" ${tip('Dash', 'Arrancada rápida: desvia de cortes e pula fossos. Mais lento com a bandeira.', icon('dash'))}>${ic('dash', '#38f2ff', 0, 'l')}<span class="k">DIR/ESPAÇO</span><div class="cd"></div></div>
      <div class="col" style="align-items:center;gap:6px"><div class="charge"><div id="chg"></div></div><span class="lbl" id="hint">segure o clique · solte no alvo</span></div>
-     <div class="ab" id="aQ" ${tip('Escudo', 'Bloqueia murros por um instante. Recarga de 4s.', icon('shield'))}>${ic('shield', '#3fe07a', 0, 'l')}<span class="k">Q/SHIFT</span><div class="cd"></div></div><div class="ab" id="aE" ${tip('Pulso / Passe', 'Sem bandeira: revela minas e holo-paredes. Com bandeira: arremessa para o aliado mais próximo.', icon('radar'))}><img class="pi l" id="eic" src="${icon('radar', '#ff3df0')}"><span class="k">E/ALT</span><div class="cd"></div></div></div>
+     <div class="ab" id="aQ" ${tip('Escudo', 'Bloqueia cortes de sabre por um instante. Recarga de 4s.', icon('shield'))}>${ic('shield', '#3fe07a', 0, 'l')}<span class="k">Q/SHIFT</span><div class="cd"></div></div><div class="ab" id="aE" ${tip('Pulso / Passe', 'Sem bandeira: revela minas e holo-paredes. Com bandeira: arremessa para o aliado mais próximo.', icon('radar'))}><img class="pi l" id="eic" src="${icon('radar', '#ff3df0')}"><span class="k">E/ALT</span><div class="cd"></div></div></div>
    <div id="board"></div><div id="wheel">${CHATS.map((c, i) => `<div data-i="${i}" style="left:${50 + Math.cos(i * Math.PI / 2 - Math.PI / 2) * 38}%;top:${50 + Math.sin(i * Math.PI / 2 - Math.PI / 2) * 38}%">${i + 1} · ${c}</div>`).join('')}</div>`;
   const mini = $('#mini'); mini.width = 520; mini.height = 312;
   setTimeout(() => announce(carved ? `A ARENA ABRIU ${carved} BRECHA${carved > 1 ? 'S' : ''}!` : 'MAPA REVELADO!', TEAM[A.myTeam].neon), 50);
@@ -374,7 +374,7 @@ function hud(v, rt) {
     cd('#aD', A.S ? me.cdd : me.cdd, me.carry >= 0 ? 1.6 : 1); cd('#aQ', A.S ? me.cds : me.cds, 4); cd('#aE', A.S ? me.cde : me.cde, me.carry >= 0 ? 1.5 : 8);
     const ek = me.carry >= 0 ? 'flag' : 'radar'; if (A.eic !== ek) { A.eic = ek; $('#eic').src = icon(ek, ek === 'flag' ? '#ffd23f' : '#ff3df0'); }
     const c = me.ch >= 0 ? Math.min(1, me.ch / .5) : 0, ch = $('#chg'); ch.style.width = c * 100 + '%'; ch.classList.toggle('full', c >= 1);
-    $('#hint').textContent = me.carry >= 0 ? (A.S && A.S.flags[me.team].st !== 'home' || (!A.S && v.flags[me.team].st !== 0) ? 'sua bandeira precisa estar em casa!' : 'leve a bandeira até sua área!') : c >= 1 ? 'MURRO MÁXIMO PRONTO!' : 'segure o clique · solte no alvo';
+    $('#hint').textContent = me.carry >= 0 ? (A.S && A.S.flags[me.team].st !== 'home' || (!A.S && v.flags[me.team].st !== 0) ? 'sua bandeira precisa estar em casa!' : 'leve a bandeira até sua área!') : c >= 1 ? 'CORTE MÁXIMO PRONTO!' : 'segure o clique · solte no alvo';
   }
   intensity(v.flags.some(f => f.st === 1) ? .2 : 0);
 }

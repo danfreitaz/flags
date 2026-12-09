@@ -123,10 +123,10 @@ export function play(name, x, y, v = 1) {
   const o = (f, dur, type, gain, opt = {}) => tone(t + (opt.at || 0), f, dur, type, gain * g, d, { pan, ...opt });
   const n = (dur, type, f, q, gain, opt = {}) => noise(t + (opt.at || 0), dur, type, f, q, gain * g, d, pan, opt.rv || 0, opt.a || .002, opt.fEnd);
   switch (name) {
-    case 'swing': n(.09, 'bandpass', 1400, 1.2, .16, { fEnd: 500 }); break;
-    case 'swingH': n(.16, 'bandpass', 900, 1.2, .25, { fEnd: 300 }); break;
-    case 'hit': o(180, .12, 'sine', .55, { fEnd: 70, s: 0 }); n(.07, 'bandpass', 2500, 1, .35); o(900 + Math.random() * 300, .04, 'square', .05, { s: 0 }); break;
-    case 'heavy': o(120, .3, 'sine', .9, { fEnd: 35, s: 0, fT: .2 }); n(.25, 'lowpass', 2000, 1, .55, { fEnd: 200, rv: .3 }); n(.05, 'highpass', 4000, 1, .3); o(2200, .06, 'square', .06, { fEnd: 600, s: 0 }); break;
+    case 'swing': o(150, .16, 'sawtooth', .08, { fEnd: 95, lp: 1400, s: 0, vib: 30 }); o(300, .14, 'sine', .07, { fEnd: 190, s: 0 }); n(.12, 'bandpass', 2600, 2, .14, { fEnd: 700 }); break;
+    case 'swingH': o(120, .26, 'sawtooth', .12, { fEnd: 70, lp: 1800, s: 0, vib: 40 }); o(240, .24, 'sine', .1, { fEnd: 140, s: 0 }); n(.22, 'bandpass', 3200, 2, .22, { fEnd: 500 }); break;
+    case 'hit': o(160, .18, 'sawtooth', .16, { fEnd: 60, lp: 2200, s: 0 }); n(.14, 'highpass', 3500, 1, .3, { fEnd: 6000 }); o(1600 + Math.random() * 600, .06, 'square', .05, { fEnd: 400, s: 0 }); o(90, .1, 'sine', .35, { fEnd: 50, s: 0 }); break;
+    case 'heavy': o(110, .45, 'sawtooth', .2, { fEnd: 40, lp: 2600, s: 0, vib: 50 }); n(.3, 'highpass', 3000, 1, .3, { fEnd: 7000 }); o(120, .3, 'sine', .9, { fEnd: 35, s: 0, fT: .2 }); n(.25, 'lowpass', 2000, 1, .55, { fEnd: 200, rv: .3 }); n(.05, 'highpass', 4000, 1, .3); o(2200, .06, 'square', .06, { fEnd: 600, s: 0 }); break;
     case 'block': o(1300, .15, 'triangle', .2, { fEnd: 1700, s: 0, rv: .4 }); o(2600, .1, 'sine', .1, { s: 0 }); break;
     case 'full': o(880, .08, 'square', .06, { s: 0 }); o(1320, .12, 'square', .06, { s: 0, at: .05, dl: .3 }); break;
     case 'dash': n(.22, 'bandpass', 600, 1.5, .35, { fEnd: 2400, a: .02 }); break;

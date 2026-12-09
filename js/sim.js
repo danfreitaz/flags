@@ -1,5 +1,5 @@
 // ===== FLAGS — simulação autoritativa (solo e anfitrião) =====
-import { TILE, MW, MH, W, H, R, BUDGET, ZONE, CAP_R, NOBUILD_R, BUILD_X, MID, ELEMENTS, CHATS, clamp, dist2, rng } from './config.js';
+import { TILE, MW, MH, W, H, R, BUDGET, ZONE, CAP_R, NOBUILD_R, BUILD_X, MID, ELEMENTS, CHATS, COLORS, clamp, dist2, rng } from './config.js';
 
 export const P = { SPEED: 118, CARRY: 0.74, DASH: 330, DASH_CD: 1.0, CHARGE_T: 0.5, PUNCH_CD: 0.22, REACH: 15,
   SHIELD_T: 0.6, SHIELD_CD: 4, PULSE_CD: 8, PULSE_T: 4, PULSE_R: 150 };
@@ -327,13 +327,13 @@ function punch(S, p) {
     const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
     if (d > R * 2 + P.REACH + c * 5) continue;
     let da = Math.atan2(dy, dx) - p.ang; da = Math.atan2(Math.sin(da), Math.cos(da));
-    if (Math.abs(da) > 1.05) continue;
+    if (Math.abs(da) > 1.3) continue; // arco do corte de sabre
     hit = true;
     const nx = dx / (d || 1), ny = dy / (d || 1);
     if (q.sh > 0) { p.kx -= nx * 160; p.ky -= ny * 160; ev(S, { e: 'sfx', s: 'block', x: q.x, y: q.y }); ev(S, { e: 'fx', f: 'spark', x: q.x - nx * 6, y: q.y - ny * 6, c: '#9ff' }); continue; }
     const k = 150 + 300 * c; q.kx += nx * k; q.ky += ny * k; q.ch = -1;
-    ev(S, { e: 'sfx', s: full ? 'heavy' : 'hit', x: q.x, y: q.y, v: c }); ev(S, { e: 'fx', f: full ? 'boom' : 'hit', x: q.x - nx * 5, y: q.y - ny * 5, c: full ? '#fff6a0' : '#ffffff' });
-    if (full) { q.st = 0.75; p.s.ko++; ev(S, { e: 'shake', v: 4, x: q.x, y: q.y }); if (q.carry >= 0) dropFlag(S, q, 'MURRO MÁXIMO'); }
+    ev(S, { e: 'sfx', s: full ? 'heavy' : 'hit', x: q.x, y: q.y, v: c }); ev(S, { e: 'fx', f: full ? 'boom' : 'hit', x: q.x - nx * 5, y: q.y - ny * 5, c: COLORS[p.ci].c });
+    if (full) { q.st = 0.75; p.s.ko++; ev(S, { e: 'shake', v: 4, x: q.x, y: q.y }); if (q.carry >= 0) dropFlag(S, q, 'CORTE MÁXIMO'); }
   }
   if (!hit) ev(S, { e: 'sfx', s: full ? 'swingH' : 'swing', x: p.x, y: p.y });
 }
